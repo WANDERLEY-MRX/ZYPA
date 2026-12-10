@@ -1,27 +1,46 @@
 name: release
 
+# Publica uma release nova (que o app detecta na verificação de atualização):
+# - push na main tocando código do app  -> versão automática (scripts/next-version.js)
+# - push de tag vX.Y.Z (manual)         -> usa a tag; package.json precisa conferir
+# Push só de docs/CI não gera release. Commit com [skip release] também não.
 on:
   push:
+    branches: [main]
+    paths:
+      - 'main.js'
+      - 'preload.js'
+      - 'lib/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/**'
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: zypa-release
   cancel-in-progress: false
 
 jobs:
-  build:
+  test:
+    if: github.ref_type == 'tag' || !contains(github.event.head_commit.message, '[skip release]')
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Node 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -29,36 +48,135 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Conferir versão da tag
-        shell: pwsh
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          $tag = $env:TAG_NAME -replace '^v', ''
-          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($tag -ne $pkg) { throw "Tag $tag não confere com package.json $pkg" }
-
       - name: Testes
         run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout (com tags)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Decidir versão
+        id: version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:REF_TYPE -eq 'tag') {
+            $version = $env:REF_NAME -replace '^v', ''
+            $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            if ($version -ne $pkg) { throw "Tag $version não confere com package.json $pkg" }
+          } else {
+            $tags = (git tag -l 'v*') -join ' '
+            $version = (node scripts/next-version.js $tags).Trim()
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Versão inválida: $version" }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Versão da release: $version"
+
+      - name: Aplicar versão (só no runner, sem commit)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npm version $env:VERSION --no-git-tag-version --allow-same-version
+
+      - name: Instalar dependências
+        run: npm ci
 
       - name: Build (baixa binários fixados)
         run: npm run build
 
-      - name: Gerar e assinar manifesto
+      - name: Verificar pacote (manifesto é assinado no job de publicação)
+        shell: pwsh
         env:
-          ZYPA_UPDATE_PRIVATE_KEY: ${{ secrets.ZYPA_UPDATE_PRIVATE_KEY }}
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          npm run make:manifest -- --notes "ZYPA $env:TAG_NAME"
-          npm run sign:update
-
-      - name: Verificar pacote
+          ZYPA_VERIFY_SKIP_MANIFEST: '1'
         run: npm run verify
 
-      - name: Publicar release
-        uses: softprops/action-gh-release@v2
+      - name: Guardar instaladores
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ZYPA ${{ github.ref_name }}
+          name: zypa-${{ steps.version.outputs.version }}
+          path: |
+            dist/ZYPA-Setup-*.exe
+            dist/ZYPA-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Aplicar versão (só no runner)
+        shell: pwsh
+        run: npm version $env:VERSION --no-git-tag-version --allow-same-version
+
+      - name: Baixar instaladores do build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: zypa-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Gerar e assinar manifesto
+        shell: pwsh
+        env:
+          ZYPA_UPDATE_PRIVATE_KEY: ${{ secrets.ZYPA_UPDATE_PRIVATE_KEY }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          $notes = ($env:NOTES -split "`n")[0]
+          if (-not $notes) { $notes = "ZYPA v$env:VERSION" }
+          npm run make:manifest -- --notes $notes
+          npm run sign:update
+
+      - name: Conferir manifesto e gerar checksums
+        shell: pwsh
+        run: |
+          node -e "const m=require('./dist/versao.json');const {verifyManifestSignature}=require('./lib/version');const {publicKey}=require('./lib/update-pubkey');if(!verifyManifestSignature(m,publicKey)){console.error('assinatura inválida');process.exit(1)}console.log('manifesto assinado OK', m.version)"
+          $lines = @()
+          foreach ($f in @("dist/ZYPA-Setup-$env:VERSION.exe", "dist/ZYPA-Portable-$env:VERSION.exe", "dist/versao.json")) {
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $(Split-Path $f -Leaf)"
+          }
+          $lines | Out-File -FilePath dist/checksums.txt -Encoding ascii
+          Get-Content dist/checksums.txt
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          name: ZYPA v${{ needs.build.outputs.version }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
