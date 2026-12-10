@@ -26,9 +26,18 @@ async function main() {
     const weight = (block.match(/font-weight:\s*(\d+)/) || [])[1];
     const url = (block.match(/src:\s*url\(([^)]+)\)/) || [])[1];
     if (!family || !weight || !url) continue;
+    // 🔒 Só as famílias esperadas e só do host oficial de arquivos.
+    if (!['Inter', 'JetBrains Mono'].includes(family)) continue;
+    const fontUrl = new URL(url);
+    if (fontUrl.protocol !== 'https:' || fontUrl.hostname !== 'fonts.gstatic.com') {
+      throw new Error('URL de fonte fora da allowlist: ' + fontUrl.hostname);
+    }
     const slug = family.toLowerCase().replace(/\s+/g, '-');
     const file = `${slug}-${subset}-${weight}.woff2`;
-    const buf = Buffer.from(await (await fetch(url, { headers: { 'User-Agent': UA } })).arrayBuffer());
+    const fontRes = await fetch(fontUrl, { headers: { 'User-Agent': UA } });
+    if (!fontRes.ok) throw new Error('HTTP ' + fontRes.status + ' ao baixar ' + file);
+    const buf = Buffer.from(await fontRes.arrayBuffer());
+    if (buf.length > 2 * 1024 * 1024) throw new Error('Fonte grande demais: ' + file);
     fs.writeFileSync(path.join(outDir, file), buf);
     total += buf.length;
     faces.push({ family, weight, subset, file });

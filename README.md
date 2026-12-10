@@ -1,17 +1,20 @@
 # ZYPA
 
 Baixador de vídeos e MP3 do YouTube para Windows 10/11 (x64), feito em Electron.
-O app é **100% local**: o download acontece na sua máquina, com `yt-dlp` e `ffmpeg`
-embutidos no instalador. Não há servidor, conta ou login.
+O app **não tem servidor próprio, conta ou login**: o download acontece na sua
+máquina, com `yt-dlp` e `ffmpeg` embutidos no instalador. Ele fala com o
+YouTube/Google (capas, análise e download do vídeo) e com o GitHub
+(atualizações do app e, se faltar um componente, reparo verificado por hash).
+Nenhum dado seu vai para um servidor do ZYPA — porque ele não existe.
 
 ## O que ele faz
 
 - Baixa vídeo em MP4 (Máxima, 1080p, 720p, 480p ou 360p).
 - Extrai áudio em MP3 (64 a 320 kbps).
 - Baixa vários vídeos de uma vez: cole vários links (um por linha, separados
-  por vírgula ou colados direto no campo de link) e eles entram numa fila sem
-  limite de itens, com capa, progresso por item e downloads em sequência;
-  um link com erro não interrompe os demais.
+  por vírgula ou colados direto no campo de link) e eles entram numa fila de
+  até 1000 itens por vez, com capa, progresso por item e downloads em
+  sequência; um link com erro não interrompe os demais.
 - Mostra título, canal, duração, capa e tamanho estimado antes de baixar.
 - Escolhe a pasta de destino, mostra progresso, velocidade e tempo restante.
 - Cancela o download sem deixar processo pendurado.
@@ -20,9 +23,14 @@ embutidos no instalador. Não há servidor, conta ou login.
 
 ## Instalar
 
-1. Baixe `ZYPA-Setup-<versão>.exe` na página de Releases.
-2. Execute o instalador. Ele instala **somente para o seu usuário** (não pede admin).
-3. Abra o ZYPA pelo atalho da área de trabalho ou do menu Iniciar.
+1. Baixe `ZYPA-Setup-<versão>.exe` **só** da página oficial de Releases:
+   https://github.com/WANDERLEY-MRX/ZYPA/releases/latest
+2. (Recomendado) Confira o SHA-256 antes de executar: baixe o `checksums.txt`
+   da mesma release e rode no PowerShell
+   `Get-FileHash .\ZYPA-Setup-<versão>.exe -Algorithm SHA256` — o resultado
+   precisa ser igual ao do arquivo. Se não conferir, apague e baixe de novo.
+3. Execute o instalador. Ele instala **somente para o seu usuário** (não pede admin).
+4. Abra o ZYPA pelo atalho da área de trabalho ou do menu Iniciar.
 
 Também existe a versão `ZYPA-Portable-<versão>.exe`, que não instala nada.
 Na versão portátil, os dados ficam em `ZYPA-Dados` ao lado do executável quando a
@@ -32,7 +40,9 @@ pasta é gravável; caso contrário, em `%APPDATA%\ZYPA`.
 
 O ZYPA ainda **não tem certificado de assinatura de código**. Por isso o Windows
 pode mostrar "O Windows protegeu o seu PC" (SmartScreen) na primeira execução.
-Clique em **Mais informações → Executar assim mesmo**. Quando houver certificado,
+Se você baixou da página oficial e o SHA-256 conferiu, clique em
+**Mais informações → Executar assim mesmo**. Se o antivírus reclamar, confira
+o hash primeiro; conferindo, libere o arquivo na quarentena do antivírus. Quando houver certificado,
 basta configurar `CSC_LINK`/`CSC_KEY_PASSWORD` no build; nenhuma mudança de código
 é necessária.
 
@@ -94,6 +104,23 @@ https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json
 
 O manifesto é assinado e o instalador é conferido por SHA-256. Veja
 [docs/ATUALIZACOES.md](docs/ATUALIZACOES.md) e [docs/RELEASE.md](docs/RELEASE.md).
+
+## Privacidade (o que fica no seu PC)
+
+- Sem conta, sem telemetria, sem servidor do ZYPA.
+- O app guarda só no seu aparelho: configurações (`settings.json`), logs
+  locais com caminhos e tokens removidos, componentes atualizados e
+  instaladores de atualização já baixados.
+- Instalado: em `%APPDATA%\ZYPA`. Portátil: em `ZYPA-Dados` ao lado do
+  executável (ou `%APPDATA%\ZYPA` se a pasta não for gravável).
+- Desinstalar **não** apaga esses dados. Para apagar tudo, feche o app e
+  exclua a pasta acima.
+- Ao colar links, as capas vêm do Google (`i.ytimg.com`) e o download vem do
+  YouTube — o Google vê seu IP e os vídeos pedidos, como em qualquer
+  download. Parâmetros de rastreio do link (`si=`, `feature=` etc.) são
+  removidos antes de qualquer pedido.
+- O projeto Neon criado no início **não é usado** pelo app (ele é 100% local);
+  está reservado/sem uso até decisão do mantenedor.
 
 ## Licença e créditos
 

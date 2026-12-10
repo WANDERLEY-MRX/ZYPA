@@ -58,6 +58,13 @@
     if (u.port && u.port !== '443') return '';
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
     u.protocol = 'https:';
+    // 🔒 PRIVACIDADE: descarta parâmetros de rastreio (si, feature, utm_*…).
+    const keep = new URLSearchParams();
+    for (const k of ['v', 't', 'list', 'index', 'start']) {
+      if (u.searchParams.has(k)) keep.set(k, u.searchParams.get(k));
+    }
+    u.search = keep.toString() ? '?' + keep.toString() : '';
+    u.hash = '';
     return u.toString();
   }
 
@@ -72,8 +79,14 @@
    * vírgula/espaço) em links válidos, já sem duplicados.
    * @returns {{links:{url:string,id:string,key:string}[], invalid:number, duplicates:number}}
    */
+  const MAX_LINKS = 1000;
   function parseBatchLinks(text) {
-    const out = { links: [], invalid: 0, duplicates: 0 };
+    const out = { links: [], invalid: 0, duplicates: 0, truncated: 0 };
+    // Teto de segurança: texto gigante não trava a interface.
+    if (String(text == null ? '' : text).length > 2 * 1024 * 1024) {
+      text = String(text).slice(0, 2 * 1024 * 1024);
+      out.truncated++;
+    }
     const seen = new Set();
     const tokens = String(text == null ? '' : text).split(/[\s,;]+/).filter(Boolean);
     for (const token of tokens) {
@@ -83,6 +96,7 @@
       try { id = extractVideoIdFromUrl(new URL(url)); } catch { id = ''; }
       const key = id ? 'v:' + id : 'u:' + url;
       if (seen.has(key)) { out.duplicates++; continue; }
+      if (out.links.length >= MAX_LINKS) { out.truncated++; continue; }
       seen.add(key);
       out.links.push({ url, id, key });
     }

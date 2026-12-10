@@ -56,19 +56,52 @@ O manifesto tem este formato:
 
 A assinatura cobre o JSON canônico de todos os campos, exceto `signature`.
 
-## Publicar
+## Publicar (automático — o caminho normal)
 
-1. Rode `npm version patch` (ou `minor`/`major`) e envie a tag:
+**Alterou o repo → o app se atualiza.** Não precisa criar tag na mão:
+
+1. Você faz push na `main` tocando código do app (`main.js`, `preload.js`,
+   `lib/`, `src/`, `assets/`, `package.json`, `scripts/`).
+2. O CI roda os testes. Se algum falhar, **nada é publicado**.
+3. Passando, o CI gera o instalador e o portátil, assina o manifesto
+   `versao.json` com o secret `ZYPA_UPDATE_PRIVATE_KEY` e publica uma
+   release nova no GitHub.
+4. A versão é automática e nunca colide: se você subiu a versão no
+   `package.json` (ex.: 1.5.0 → 1.6.0), vale a sua; senão, é a maior
+   release existente + 1 no patch (1.6.0 → 1.6.1 → 1.6.2…). Nenhum commit
+   de "bump" é criado, então não há loop.
+5. O app instalado verifica ao abrir (checagem silenciosa, ~8 s depois) e
+   também no botão de verificar atualização. Achando versão maior, ele
+   avisa; ao aceitar, baixa o instalador, confere assinatura + SHA-256,
+   abre o instalador e fecha. **A instalação em si ainda pede seu clique**
+   no instalador (não é atualização silenciosa em segundo plano) e o
+   SmartScreen pode aparecer, porque ainda não há certificado Authenticode.
+
+Push só de documentação/CI **não** gera release. Para subir código sem
+gerar release, inclua `[skip release]` na mensagem do commit.
+
+Segurança do pipeline: testes e build rodam com permissão só de leitura e
+sem o secret; só o job final (assinar + publicar) tem escrita e acesso à
+chave. Todas as actions são fixadas por SHA completo.
+
+## Publicar (manual, por tag — continua funcionando)
+
+1. Rode `npm version minor` (ou `patch`/`major`) e envie a tag:
    `git push --follow-tags`.
-2. O workflow `.github/workflows/release.yml` roda em tags `v*`.
-3. Ele testa, baixa os binários fixados, gera o build, assina o manifesto,
-   verifica o pacote e publica no GitHub Releases:
-   - `ZYPA-Setup-<versão>.exe`
-   - `ZYPA-Portable-<versão>.exe`
-   - `versao.json`
-   - `checksums.txt`
-4. Confira em **Releases** se `versao.json` está anexado com esse nome exato.
-   O endereço `releases/latest/download/versao.json` depende disso.
+2. O mesmo workflow roda, conferindo que a tag bate com o `package.json`,
+   e publica os quatro arquivos na release.
+
+Arquivos de cada release:
+
+- `ZYPA-Setup-<versão>.exe` (instalador)
+- `ZYPA-Portable-<versão>.exe` (portátil)
+- `versao.json` (manifesto assinado — o endereço
+  `releases/latest/download/versao.json` depende desse nome exato)
+- `checksums.txt` (SHA-256 dos arquivos)
+
+O manifesto traz validade assinada (`expiresAt`, 180 dias) e o hash do
+portátil; o app recusa manifesto vencido, de outro repositório ou com
+versão menor que a maior já vista.
 
 ## Rotação de chave
 

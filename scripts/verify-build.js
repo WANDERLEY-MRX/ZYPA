@@ -97,6 +97,12 @@ async function main() {
       check(fs.statSync(f).size > 20 * 1048576, label + ' tem tamanho plausível');
     }
   }
+  if (fs.existsSync(bin)) {
+    const allowedBin = new Set(['yt-dlp.exe', 'ffmpeg.exe', 'ffprobe.exe', 'manifest.json', 'ffmpeg-LICENSE.txt']);
+    const extras = fs.readdirSync(bin).filter((n) => !allowedBin.has(n));
+    check(extras.length === 0, 'resources/bin só tem arquivos permitidos' +
+      (extras.length ? ' (extras: ' + extras.join(', ') + ')' : ''));
+  }
   if (fs.existsSync(man)) {
     try {
       const m = JSON.parse(fs.readFileSync(man, 'utf8'));
@@ -126,7 +132,13 @@ async function main() {
   }
 
   console.log('\n[5] Manifesto de atualização');
-  const updateFile = path.join(ROOT, 'update', 'versao.json');
+  // 🔒 Verifica o arquivo EXATO que será publicado (dist/versao.json).
+  const updateFile = path.join(dist, 'versao.json');
+  const updateSrc = path.join(ROOT, 'update', 'versao.json');
+  if (fs.existsSync(updateFile) && fs.existsSync(updateSrc)) {
+    check(fs.readFileSync(updateFile, 'utf8') === fs.readFileSync(updateSrc, 'utf8'),
+      'dist/versao.json é idêntico ao update/versao.json assinado');
+  }
   if (fs.existsSync(updateFile)) {
     try {
       const m = JSON.parse(fs.readFileSync(updateFile, 'utf8'));
@@ -142,10 +154,12 @@ async function main() {
         fail('URL do instalador fora da allowlist');
       }
     } catch {
-      fail('update/versao.json inválido');
+      fail('dist/versao.json inválido');
     }
+  } else if (process.env.ZYPA_VERIFY_SKIP_MANIFEST === '1') {
+    console.log('  (manifesto será gerado/assinado no job de publicação)');
   } else {
-    console.log('  (sem update/versao.json — rode npm run make:manifest + sign:update)');
+    fail('dist/versao.json ausente — rode npm run make:manifest + sign:update antes de publicar');
   }
 
   console.log('\n[6] Checksums');

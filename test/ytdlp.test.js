@@ -39,7 +39,7 @@ test('buildDownloadArgs MP3 inclui conversão e ffmpeg embutido', () => {
   assert.match(line, /-x --audio-format mp3 --audio-quality 320K/);
   assert.match(line, /--embed-thumbnail/);
   assert.match(line, /--ffmpeg-location C:\\App\\bin/);
-  assert.match(line, /-o C:\\Download\\Ação 100\.%\(ext\)s/);
+  assert.ok(line.includes('-o ' + require('path').join('C:\\Download', 'Ação 100.%(ext)s')));
   assert.equal(args[args.length - 2], '--');
   assert.equal(args[args.length - 1], 'https://youtu.be/abc');
 });

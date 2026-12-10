@@ -35,7 +35,8 @@ test('mergeSettings rejeita valores inválidos', () => {
   assert.throws(() => mergeSettings(base, { mode: 'avi' }), /formato/i);
   assert.throws(() => mergeSettings(base, { quality: '4k' }), /qualidade/i);
   assert.throws(() => mergeSettings(base, { audioQuality: '1M' }), /áudio/i);
-  assert.throws(() => mergeSettings(base, { outputDir: 10 }), /pasta/i);
+  // outputDir não entra por merge/IPC: é ignorado, mantém o atual
+  assert.equal(mergeSettings({ ...base, outputDir: 'C:\\Atual' }, { outputDir: 'C:\\Outra' }).outputDir, 'C:\\Atual');
   assert.throws(() => mergeSettings(base, null), /configurações/i);
 });
 

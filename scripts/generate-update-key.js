@@ -18,6 +18,12 @@ if (!force && fs.existsSync(privFile)) {
   privateKeyPem = fs.readFileSync(privFile, 'utf8');
   console.log('Usando chave existente:', privFile);
 } else {
+  if (fs.existsSync(privFile)) {
+    const backup = privFile + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
+    fs.copyFileSync(privFile, backup);
+    console.log('Backup da chave antiga em:', backup);
+    console.log('ATENÇÃO: apps já instalados confiam na chave antiga; siga a rotação em docs/ATUALIZACOES.md.');
+  }
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   fs.writeFileSync(privFile, privateKeyPem, { mode: 0o600 });

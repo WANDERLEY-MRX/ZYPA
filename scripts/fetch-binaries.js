@@ -33,13 +33,18 @@ async function verify(p, expected) {
   }
   return true;
 }
+const DOWNLOAD_HOSTS = new Set(['github.com', 'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com']);
 function download(url, dest, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 8) return reject(new Error('redirects demais'));
     let u;
     try { u = new URL(url); } catch { return reject(new Error('URL inválida')); }
     if (u.protocol !== 'https:') return reject(new Error('somente HTTPS'));
-    const tmp = dest + '.part';
+    if (!DOWNLOAD_HOSTS.has(u.hostname.toLowerCase())) {
+      return reject(new Error('host de download não permitido: ' + u.hostname));
+    }
+    const tmp = dest + '.part-' + process.pid;
     const req = https.get(u, { headers: { 'User-Agent': 'ZYPA-build/1.5' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
@@ -51,10 +56,12 @@ function download(url, dest, redirects = 0) {
         return reject(new Error('HTTP ' + res.statusCode + ' em ' + u.hostname + u.pathname));
       }
       const total = parseInt(res.headers['content-length'] || '0', 10);
+      if (total > 500 * 1024 * 1024) { res.resume(); return reject(new Error('arquivo grande demais')); }
       let done = 0;
-      const out = fs.createWriteStream(tmp);
+      const out = fs.createWriteStream(tmp, { flags: 'wx' });
       res.on('data', (c) => {
         done += c.length;
+        if (done > 500 * 1024 * 1024) { req.destroy(new Error('arquivo grande demais')); return; }
         if (total && done % (8 * 1024 * 1024) < c.length) {
           log(`${path.basename(dest)} ${(done / 1048576).toFixed(1)}/${(total / 1048576).toFixed(1)} MB`);
         }
@@ -83,7 +90,12 @@ async function ensureYtDlp() {
 async function ensureFfmpeg() {
   const ff = path.join(BIN, 'ffmpeg.exe');
   const fp = path.join(BIN, 'ffprobe.exe');
-  if (fs.existsSync(ff) && fs.existsSync(fp)) { log('ffmpeg/ffprobe ok'); return; }
+  // 🔒 Só reaproveita exe existente se o marcador provar que ele saiu do zip
+  // com o hash pinado; senão baixa/extrai de novo (exe plantado não embarca).
+  const marker = path.join(BIN, '.ffmpeg-zip-sha256');
+  const markerOk = fs.existsSync(marker) &&
+    fs.readFileSync(marker, 'utf8').trim() === PINS.ffmpeg.sha256;
+  if (markerOk && fs.existsSync(ff) && fs.existsSync(fp)) { log('ffmpeg/ffprobe ok'); return; }
   if (!(await verify(FF_ZIP, PINS.ffmpeg.sha256))) {
     log('baixando ffmpeg LGPL', PINS.ffmpeg.version);
     await download(PINS.ffmpeg.url, FF_ZIP);
@@ -93,7 +105,8 @@ async function ensureFfmpeg() {
   fs.rmSync(FF_TMP, { recursive: true, force: true });
   fs.mkdirSync(FF_TMP, { recursive: true });
   // tar.exe existe no Windows 10 1803+ e extrai zip sem PowerShell/ExecutionPolicy.
-  execFileSync('tar.exe', ['-xf', FF_ZIP, '-C', FF_TMP], { stdio: 'inherit', windowsHide: true });
+  const tarExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  execFileSync(tarExe, ['-xf', FF_ZIP, '-C', FF_TMP], { stdio: 'inherit', windowsHide: true });
   const found = [];
   (function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -114,6 +127,7 @@ async function ensureFfmpeg() {
   if (lic[0]) fs.copyFileSync(lic[0], path.join(BIN, 'ffmpeg-LICENSE.txt'));
   fs.rmSync(FF_TMP, { recursive: true, force: true });
   if (!fs.existsSync(ff) || !fs.existsSync(fp)) throw new Error('ffmpeg.exe/ffprobe.exe não encontrados no zip');
+  fs.writeFileSync(marker, PINS.ffmpeg.sha256 + '\n');
   log('ffmpeg/ffprobe prontos');
 }
 

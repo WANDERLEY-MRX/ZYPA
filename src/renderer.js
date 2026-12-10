@@ -165,7 +165,7 @@ if (window.zypa && window.zypa.onInstallProgress) {
     const span = p.tool === 'yt-dlp' ? 25 : 65;
     const label = (p.phase === 'extraindo' || p.phase === 'pronto')
       ? 'Finalizando a preparação…'
-      : 'Preparando os componentes…';
+      : 'Baixando componente faltante do GitHub (verificado)…';
     setBoot(label, base + (p.pct / 100) * span);
   });
 }
@@ -177,12 +177,12 @@ async function boot() {
   try {
     let d = await window.zypa.checkDependencies();
     if (!d.ytDlp.exists) {
-      setBoot('Preparando os componentes…', 10);
+      setBoot('Baixando o yt-dlp do GitHub (verificado por hash)…', 10);
       await window.zypa.installYtDlp();
       d = await window.zypa.checkDependencies();
     }
     if (!d.ffmpeg.exists) {
-      setBoot('Preparando os componentes…', 35);
+      setBoot('Baixando o ffmpeg do GitHub (verificado por hash)…', 35);
       await window.zypa.installFfmpeg();
       d = await window.zypa.checkDependencies();
     }
@@ -327,7 +327,7 @@ function firstLine(s) {
 }
 
 function addLinksToQueue(parsed, presetTitle) {
-  const stats = { added: 0, alreadyInQueue: 0, invalid: parsed.invalid || 0, duplicates: parsed.duplicates || 0 };
+  const stats = { added: 0, alreadyInQueue: 0, invalid: parsed.invalid || 0, duplicates: parsed.duplicates || 0, truncated: parsed.truncated || 0 };
   for (const link of parsed.links) {
     const clash = queue.some((q) => q.key === link.key && (q.status === 'queued' || q.status === 'working'));
     if (clash) { stats.alreadyInQueue++; continue; }
@@ -353,6 +353,7 @@ function reportQueueStats(stats, parsed) {
   if (stats.alreadyInQueue || stats.duplicates) parts.push(`${stats.alreadyInQueue + stats.duplicates} duplicado(s) ignorado(s)`);
   const invalid = stats.invalid + (parsed ? parsed.invalid - (stats.invalid || 0) : 0);
   if (invalid > 0) parts.push(`${invalid} link(s) inválido(s) ignorado(s)`);
+  if (stats.truncated) parts.push('limite de 1000 links por vez atingido');
   toast(parts.length ? parts.join(' · ') : 'Nenhum link válido do YouTube encontrado');
   if (stats.added) {
     $('queuePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -720,7 +721,7 @@ $('btnDownload').onclick = async () => {
       $('filename').value || $('vTitle').textContent || 'zypa-video',
       snapshotOpts()
     );
-    $('dlFile').textContent = r.file;
+    $('dlFile').textContent = String(r.file || '').split(/[\\/]/).pop();
     $('dlFile').classList.remove('hidden');
     $('dlSuccess').textContent = '';
     const ok = document.createElement('span');

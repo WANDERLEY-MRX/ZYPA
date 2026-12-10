@@ -5,7 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { manifestPayload, verifyManifestSignature } = require('../lib/version');
+const { manifestPayload, verifyManifestSignature, assertValidManifest } = require('../lib/version');
+const pkg = require('../package.json');
 const { publicKey } = require('../lib/update-pubkey');
 
 const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'update', 'versao.json'));
@@ -29,6 +30,22 @@ function main() {
     manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     throw new Error('Manifesto não é um JSON válido.');
+  }
+  // 🔒 Não é oráculo de assinatura: só assina manifesto são, deste repo,
+  // desta versão, com hash conferindo com o instalador em dist/ (se houver).
+  assertValidManifest(manifest);
+  const expectedUrl = `https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v${manifest.version}/ZYPA-Setup-${manifest.version}.exe`;
+  if (manifest.url !== expectedUrl) throw new Error('URL do manifesto não confere com o repositório/versão.');
+  if (manifest.version !== pkg.version) {
+    throw new Error(`Versão do manifesto (${manifest.version}) difere do package.json (${pkg.version}).`);
+  }
+  const setupFile = path.join(__dirname, '..', 'dist', `ZYPA-Setup-${manifest.version}.exe`);
+  if (fs.existsSync(setupFile)) {
+    const digest = crypto.createHash('sha256').update(fs.readFileSync(setupFile)).digest('hex');
+    if (digest !== manifest.sha256) throw new Error('SHA-256 do manifesto não confere com o instalador em dist/.');
+    if (manifest.size && manifest.size !== fs.statSync(setupFile).size) {
+      throw new Error('Tamanho do manifesto não confere com o instalador em dist/.');
+    }
   }
   const privateKey = crypto.createPrivateKey(loadPrivateKey());
   const sig = crypto.sign(null, Buffer.from(manifestPayload(manifest), 'utf8'), privateKey);

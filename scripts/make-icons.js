@@ -1,4 +1,4 @@
-// Gera icon.ico / icon-light.ico / icon-dark.ico + PNGs (tamanhos compatíveis com NSIS/Windows)
+// Gera icon-light.ico / icon-dark.ico (janela) — o ícone do instalador é build/icon.ico
 const fs = require('fs');
 const path = require('path');
 
@@ -17,7 +17,6 @@ async function main() {
   </svg>`;
 
   const variants = [
-    { name: 'icon', bg: '#000000', fg: '#ffffff', dot: '#ffffff' },
     { name: 'icon-dark', bg: '#000000', fg: '#ffffff', dot: '#ffffff' },
     { name: 'icon-light', bg: '#ffffff', fg: '#000000', dot: '#000000' },
   ];

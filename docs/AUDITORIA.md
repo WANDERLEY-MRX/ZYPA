@@ -65,3 +65,23 @@ não falhas de código.
 - [x] Instalador testado em instalação limpa.
 - [ ] Certificado Authenticode (pendente de compra).
 - [ ] Licenciamento/DRM (decisão futura).
+
+## Blindagem v4.0.0 — 2026-12-10 (perfil STANDARD, modo correção)
+
+Reauditoria completa com caça por cobertura (3 caçadores) + verificação
+adversarial independente. Achados confirmados principais e tratamento:
+
+| Achado | Sev. | Tratamento |
+|---|---|---|
+| yt-dlp lia config/plugins do ambiente (`yt-dlp.conf` com `--exec`) | high | `--ignore-config --no-plugin-dirs` em análise, download e `--version`; cwd neutro e env enxuta nos processos filhos |
+| Binário plantado em `ZYPA-Dados/bin` (portátil) executado no boot sem hash | high | Portátil só executa o embutido; instalado só executa binário gravável com SHA-256 conferindo com o registro da instalação verificada |
+| `settings.json` plantado com pasta UNC disparava SMB no boot | medium | Pastas UNC/dispositivo recusadas |
+| `manifest.json` gravável não-assinado sobrescrevia o pin de binários | medium | Manifesto lido só do embutido, URLs amarradas aos repos oficiais |
+| CI: job único com escrita + secret após `npm ci` | medium | Jobs separados (teste/build leitura; assinar/publicar é o único com escrita+secret), actions por SHA, CI em push/PR, release automática |
+| ffmpeg existente sem verificação no build; `bin/**` embarcava extras | medium (local) | Marcador do zip pinado, `extraResources` com allowlist exata, verify enumera `resources/bin` |
+| Lote low/info (IPC, clipboard, fila, privacidade/LGPD, update replay, etc.) | low/info | Corrigidos: pasta só via diálogo, tetos, semáforo de análise, manifesto com validade+piso+URL amarrada, rastreio removido dos links, aviso de privacidade, hash no README |
+
+Residuais aceitos/pendentes de decisão: sem Authenticode (SmartScreen),
+sem licenciamento/DRM, e-mail pessoal já exposto no histórico (commits
+futuros com e-mail noreply — ver CONTRIBUTING.md), projeto Neon sem uso
+(app é local). Testes: 51/51.

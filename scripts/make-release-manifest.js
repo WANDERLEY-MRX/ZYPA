@@ -35,8 +35,18 @@ function main() {
     notes: String(notes).slice(0, 1000),
     url,
     sha256: sha256(setup),
-    size
+    size,
+    // 🔒 Validade assinada: manifesto velho não pode ser replayado depois.
+    expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString()
   };
+  const portable = path.join(ROOT, 'dist', `ZYPA-Portable-${version}.exe`);
+  if (fs.existsSync(portable)) {
+    manifest.portable = {
+      url: `https://github.com/${OWNER_REPO}/releases/download/${tag}/ZYPA-Portable-${version}.exe`,
+      sha256: sha256(portable),
+      size: fs.statSync(portable).size
+    };
+  }
 
   const outDir = path.join(ROOT, 'update');
   fs.mkdirSync(outDir, { recursive: true });

@@ -10,12 +10,20 @@ const fs = require('fs');
 // ---------- dados portáteis (antes do app ficar pronto) ----------
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   try {
-    const portable = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'ZYPA-Dados');
+    const base = process.env.PORTABLE_EXECUTABLE_DIR;
+    // 🔒 Só pasta local absoluta; ZYPA-Dados como junction/symlink é recusado
+    // (pasta plantada não redireciona settings/bin/logs para outro lugar).
+    if (!path.isAbsolute(base) || /^\\\\/.test(base)) throw new Error('portable dir inválido');
+    const portable = path.join(base, 'ZYPA-Dados');
+    if (fs.existsSync(portable) && fs.lstatSync(portable).isSymbolicLink()) {
+      throw new Error('ZYPA-Dados é link');
+    }
     fs.mkdirSync(portable, { recursive: true });
+    if (fs.lstatSync(portable).isSymbolicLink()) throw new Error('ZYPA-Dados é link');
     fs.accessSync(portable, fs.constants.W_OK);
     app.setPath('userData', portable);
   } catch {
-    // pasta somente leitura: mantém o userData padrão (AppData)
+    // pasta somente leitura/inválida: mantém o userData padrão (AppData)
   }
 }
 
@@ -25,7 +33,7 @@ const settingsLib = require('./lib/settings');
 const binaries = require('./lib/binaries');
 const ytdlp = require('./lib/ytdlp');
 const updater = require('./lib/updater');
-const { runCapture, spawnManaged, killTree } = require('./lib/runner');
+const { runCapture, spawnManaged, killTree, killAllChildren } = require('./lib/runner');
 const { createLogger } = require('./lib/logger');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
@@ -123,6 +131,8 @@ let settings = null;
 let activeProcess = null;
 let lastOutputFile = '';
 let quitting = false;
+let analyzeActive = false;
+let binOpActive = false;
 
 const DOWNLOAD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const ANALYZE_TIMEOUT_MS = 90 * 1000;
@@ -138,6 +148,11 @@ function assertSender(event) {
   }
   const frame = event.senderFrame;
   if (frame && mainWindow.webContents.mainFrame && frame !== mainWindow.webContents.mainFrame) {
+    throw new AppError('FORBIDDEN', 'Ação não permitida.');
+  }
+  // 🔒 Origem exata da interface local.
+  const frameUrl = frame && typeof frame.url === 'string' ? frame.url : '';
+  if (frameUrl && !frameUrl.startsWith(`${APP_SCHEME}://${APP_HOST}/`)) {
     throw new AppError('FORBIDDEN', 'Ação não permitida.');
   }
 }
@@ -202,7 +217,8 @@ function createWindow() {
       allowRunningInsecureContent: false,
       experimentalFeatures: false,
       devTools: !app.isPackaged,
-      spellcheck: false
+      spellcheck: false,
+      navigateOnDragDrop: false
     }
   });
 
@@ -242,12 +258,12 @@ function applySecurity() {
   });
 }
 
-function getDownloadPaths() {
-  const yt = binaries.resolveExe('yt-dlp.exe');
+async function getDownloadPaths() {
+  const yt = await binaries.resolveExeVerified('yt-dlp.exe');
   if (yt.source === 'ausente' || !fs.existsSync(yt.path)) {
     throw new AppError('DEPS_MISSING', 'O yt-dlp não está disponível. Reinstale o ZYPA.');
   }
-  const ff = binaries.resolveExe('ffmpeg.exe');
+  const ff = await binaries.resolveExeVerified('ffmpeg.exe');
   if (ff.source === 'ausente' || !fs.existsSync(ff.path)) {
     throw new AppError('DEPS_MISSING', 'O ffmpeg não está disponível. Reinstale o ZYPA.');
   }
@@ -265,7 +281,7 @@ async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
       child = spawnManaged(ytPath, args, {
         onStdout: (s) => {
           for (const line of s.split(/\r?\n/)) {
-            const t = line.trim();
+            const t = line.trim().slice(0, 4096);
             if (!t) continue;
             if (activeProcess) {
               activeProcess.logs.push(t);
@@ -300,7 +316,7 @@ async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
     activeProcess = current;
     const timer = setTimeout(() => {
       current.timedOut = true;
-      killTree(child.pid);
+      killTree(child);
     }, DOWNLOAD_TIMEOUT_MS);
 
     child.on('error', () => {
@@ -321,7 +337,18 @@ async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
 function findFinalFile(candidate, folder, base, ext) {
   const allowed = ['.mp4', '.mp3', '.m4a', '.webm', '.mkv'];
   if (candidate && fs.existsSync(candidate)) {
-    try { return security.assertInside(folder, candidate); } catch {}
+    try {
+      // 🔒 Candidato da linha ZYPA_FILE: só arquivo regular, extensão
+      // permitida e nome esperado, dentro da pasta (realpath).
+      const real = fs.realpathSync(candidate);
+      const inside = security.assertInside(fs.realpathSync(folder), real);
+      const name = path.basename(inside);
+      if (fs.statSync(inside).isFile() &&
+          allowed.includes(path.extname(name).toLowerCase()) &&
+          name.startsWith(base + '.')) {
+        return inside;
+      }
+    } catch {}
   }
   const exact = path.join(folder, `${base}.${ext}`);
   if (fs.existsSync(exact)) return exact;
@@ -337,9 +364,9 @@ function findFinalFile(candidate, folder, base, ext) {
   return '';
 }
 
-function startDownload(payload) {
+async function startDownload(payload) {
   if (activeProcess) throw new AppError('BUSY', 'Já existe um download em andamento. Aguarde ou cancele.');
-  const { ytPath, ffmpegDir } = getDownloadPaths();
+  const { ytPath, ffmpegDir } = await getDownloadPaths();
   const opts = payload && typeof payload === 'object' ? payload : {};
   const merged = settingsLib.mergeSettings(settings, {
     mode: opts.mode,
@@ -411,7 +438,7 @@ function startDownload(payload) {
 function cancelActive() {
   if (!activeProcess) return false;
   activeProcess.canceled = true;
-  killTree(activeProcess.child.pid);
+  killTree(activeProcess.child);
   return true;
 }
 
@@ -461,8 +488,8 @@ function boot() {
     quitting = true;
     if (activeProcess) {
       activeProcess.canceled = true;
-      killTree(activeProcess.child.pid);
     }
+    killAllChildren();
   });
 
   process.on('uncaughtException', (e) => {
@@ -514,55 +541,65 @@ function boot() {
   handle('check-dependencies', async () => binaries.checkDependencies());
 
   handle('install-ytdlp', async () => {
-    if (activeProcess) throw new AppError('BUSY', 'Aguarde o download terminar.');
-    return binaries.installYtDlp((p) => send('install-progress', {
+    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    binOpActive = true;
+    try { return await binaries.installYtDlp((p) => send('install-progress', {
       tool: 'yt-dlp',
       done: p.done,
       total: p.total,
       pct: p.total ? Math.round((p.done / p.total) * 100) : 0
-    }));
+    })); } finally { binOpActive = false; }
   });
 
   handle('install-ffmpeg', async () => {
-    if (activeProcess) throw new AppError('BUSY', 'Aguarde o download terminar.');
-    return binaries.installFfmpeg((p) => send('install-progress', {
+    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    binOpActive = true;
+    try { return await binaries.installFfmpeg((p) => send('install-progress', {
       tool: 'ffmpeg',
       done: p.done,
       total: p.total,
       pct: p.total ? Math.round((p.done / p.total) * 100) : 0,
       phase: p.phase
-    }));
+    })); } finally { binOpActive = false; }
   });
 
   handle('update-ytdlp', async () => {
-    if (activeProcess) throw new AppError('BUSY', 'Aguarde o download terminar.');
-    return binaries.updateYtDlp((p) => send('install-progress', {
+    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    binOpActive = true;
+    try { return await binaries.updateYtDlp((p) => send('install-progress', {
       tool: 'yt-dlp',
       done: p.done,
       total: p.total,
       pct: p.total ? Math.round((p.done / p.total) * 100) : 0
-    }));
+    })); } finally { binOpActive = false; }
   });
 
   handle('analyze-url', async (_e, rawUrl) => {
-    const url = security.assertYouTubeUrl(rawUrl);
-    const yt = binaries.resolveExe('yt-dlp.exe');
-    if (yt.source === 'ausente' || !fs.existsSync(yt.path)) {
-      throw new AppError('DEPS_MISSING', 'O yt-dlp não está disponível. Reinstale o ZYPA.');
+    // 🔒 Uma análise por vez; filho rastreado e morto no fechamento.
+    if (analyzeActive || binOpActive) throw new AppError('BUSY', 'Já existe uma análise em andamento. Aguarde.');
+    analyzeActive = true;
+    try {
+      const url = security.assertYouTubeUrl(rawUrl);
+      const yt = await binaries.resolveExeVerified('yt-dlp.exe');
+      if (yt.source === 'ausente' || !fs.existsSync(yt.path)) {
+        throw new AppError('DEPS_MISSING', 'O yt-dlp não está disponível. Reinstale o ZYPA.');
+      }
+      const r = await runCapture(yt.path, ytdlp.buildAnalyzeArgs(url), {
+        timeoutMs: ANALYZE_TIMEOUT_MS,
+        maxBytes: 24 * 1024 * 1024
+      });
+      if (r.timedOut) throw new AppError('ANALYZE_TIMEOUT', 'A análise demorou demais. Tente novamente.');
+      if (r.code !== 0) {
+        throw new AppError('ANALYZE_FAILED', ytdlp.parseDownloadError((r.err || '') + '\n' + (r.out || ''), r.code));
+      }
+      let info;
+      try { info = JSON.parse(r.out); } catch {
+        throw new AppError('INVALID_INFO', 'O YouTube devolveu uma resposta inválida. Tente novamente.');
+      }
+      return ytdlp.parseVideoInfo(info);
+    } finally {
+      analyzeActive = false;
     }
-    const r = await runCapture(yt.path, ytdlp.buildAnalyzeArgs(url), {
-      timeoutMs: ANALYZE_TIMEOUT_MS,
-      maxBytes: 24 * 1024 * 1024
-    });
-    if (r.timedOut) throw new AppError('ANALYZE_TIMEOUT', 'A análise demorou demais. Tente novamente.');
-    if (r.code !== 0) {
-      throw new AppError('ANALYZE_FAILED', ytdlp.parseDownloadError((r.err || '') + '\n' + (r.out || ''), r.code));
-    }
-    let info;
-    try { info = JSON.parse(r.out); } catch {
-      throw new AppError('INVALID_INFO', 'O YouTube devolveu uma resposta inválida. Tente novamente.');
-    }
-    return ytdlp.parseVideoInfo(info);
   });
 
   handle('start-download', async (_e, payload) => startDownload(payload));
@@ -587,14 +624,18 @@ function boot() {
       try { file = security.assertInside(folder, target); } catch { return false; }
     }
     if (!file || !fs.existsSync(file)) return false;
-    try { security.assertInside(folder, file); } catch { return false; }
+    try {
+      file = security.assertInside(fs.realpathSync(folder), fs.realpathSync(file));
+      if (!fs.statSync(file).isFile()) return false;
+    } catch { return false; }
     try { shell.showItemInFolder(file); return true; } catch { return false; }
   });
 
-  handle('clipboard:read', async () => clipboard.readText());
+  // 🔒 Leitura limitada (links cabem de sobra); escrita idem.
+  handle('clipboard:read', async () => String(clipboard.readText() || '').slice(0, 64 * 1024));
 
   handle('clipboard:write', async (_e, text) => {
-    if (typeof text !== 'string' || text.length > 1024 * 1024) {
+    if (typeof text !== 'string' || text.length > 64 * 1024) {
       throw new AppError('INVALID_CLIPBOARD', 'Texto inválido para copiar.');
     }
     clipboard.writeText(text);
@@ -605,13 +646,16 @@ function boot() {
 
   handle('check-for-updates', async () => updater.checkForUpdates(app.getVersion()));
 
-  handle('download-update', async () => updater.downloadPendingUpdate((p) => {
+  handle('download-update', async () => {
+    if (activeProcess || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    return updater.downloadPendingUpdate((p) => {
     send('update-progress', {
       done: p.done,
       total: p.total,
       pct: p.total ? Math.round((p.done / p.total) * 100) : 0
     });
-  }));
+    });
+  });
 }
 
 boot();
