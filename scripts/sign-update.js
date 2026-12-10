@@ -33,7 +33,7 @@ function main() {
   }
   // 🔒 Não é oráculo de assinatura: só assina manifesto são, deste repo,
   // desta versão, com hash conferindo com o instalador em dist/ (se houver).
-  assertValidManifest(manifest);
+  assertValidManifest(manifest, { requireSignature: false });
   const expectedUrl = `https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v${manifest.version}/ZYPA-Setup-${manifest.version}.exe`;
   if (manifest.url !== expectedUrl) throw new Error('URL do manifesto não confere com o repositório/versão.');
   if (manifest.version !== pkg.version) {
@@ -53,6 +53,7 @@ function main() {
   if (!verifyManifestSignature(manifest, publicKey)) {
     throw new Error('A assinatura gerada não confere com a chave pública embutida no app.');
   }
+  assertValidManifest(manifest);
   fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
   const distCopy = path.join(__dirname, '..', 'dist', 'versao.json');
   if (fs.existsSync(path.dirname(distCopy))) fs.copyFileSync(file, distCopy);
