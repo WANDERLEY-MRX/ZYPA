@@ -1,0 +1,8 @@
+{
+  "version": "1.5.0",
+  "notes": "Resumo do que mudou nesta versão",
+  "url": "https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.5.0/ZYPA-Setup-1.5.0.exe",
+  "sha256": "COLE_AQUI_O_SHA256_DO_INSTALADOR",
+  "size": 0,
+  "signature": "GERADA_POR_npm_run_sign:update"
+}

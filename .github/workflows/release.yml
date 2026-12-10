@@ -1,0 +1,68 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Conferir versão da tag
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = $env:TAG_NAME -replace '^v', ''
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $pkg) { throw "Tag $tag não confere com package.json $pkg" }
+
+      - name: Testes
+        run: npm test
+
+      - name: Build (baixa binários fixados)
+        run: npm run build
+
+      - name: Gerar e assinar manifesto
+        env:
+          ZYPA_UPDATE_PRIVATE_KEY: ${{ secrets.ZYPA_UPDATE_PRIVATE_KEY }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          npm run make:manifest -- --notes "ZYPA $env:TAG_NAME"
+          npm run sign:update
+
+      - name: Verificar pacote
+        run: npm run verify
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ZYPA ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/ZYPA-Setup-*.exe
+            dist/ZYPA-Portable-*.exe
+            dist/versao.json
+            dist/checksums.txt

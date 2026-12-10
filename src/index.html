@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark light" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none'" />
+<title>ZYPA</title>
+<link rel="stylesheet" href="fonts/fonts.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="bg-grid"></div>
+
+<!-- ===== ABERTURA (checa/prepara sozinho, sem jargão) ===== -->
+<div id="boot">
+  <div class="boot-box">
+    <div class="logo boot-logo">Z</div>
+    <h1>ZYPA</h1>
+    <p class="muted" id="bootText">Preparando tudo para você…</p>
+    <div class="bar boot-bar"><i id="bootFill" class="boot-fill-start"></i></div>
+    <span class="mono small muted" id="bootPct"></span>
+    <button class="btn primary big hidden" id="btnBootRetry">Tentar novamente</button>
+  </div>
+</div>
+
+<!-- ===== TOPBAR ===== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" id="logo">Z</div>
+    <div class="brand-text">
+      <strong>ZYPA</strong>
+      <span>YouTube → MP4 · MP3</span>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="theme-switch" role="tablist" aria-label="Tema">
+      <button data-t="light" title="Modo claro">◐ Claro</button>
+      <button data-t="dark" class="active" title="Modo escuro">◑ Escuro</button>
+      <button data-t="auto" title="Automático">Auto</button>
+    </div>
+  </div>
+</header>
+
+<div id="updateBar" class="update-bar hidden">
+  <span class="upd-ico">✦</span>
+  <span id="updateText">Nova versão disponível</span>
+  <div class="bar upd-prog hidden" id="updProgWrap"><i id="updProg"></i></div>
+  <button class="mini light" id="btnUpdateAction">Baixar</button>
+  <button class="mini light" id="btnUpdateDismiss" title="Depois">✕</button>
+</div>
+
+<main class="wrap">
+
+  <!-- ===== LINK ===== -->
+  <section class="card" id="linkCard">
+    <div class="card-head">
+      <div>
+        <h2><span class="step">01</span> Link do vídeo</h2>
+        <p class="muted">Cole o link, o ZYPA lê título, capa e qualidades disponíveis.</p>
+      </div>
+    </div>
+    <div class="url-row">
+      <div class="url-box">
+        <span class="url-ico">🔗</span>
+        <input id="url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" />
+        <button class="mini" id="btnPaste" title="Colar da área de transferência">Colar</button>
+        <button class="mini" id="btnClear" title="Limpar">✕</button>
+      </div>
+      <button class="btn primary big" id="btnAnalyze">Analisar</button>
+    </div>
+
+    <div class="batch-row">
+      <button class="linklike small" id="btnBatchToggle" type="button">＋ Adicionar vários vídeos de uma vez</button>
+      <button class="linklike small" id="btnAddCurrent" type="button">＋ Adicionar este à fila</button>
+      <span class="muted small">Dica: colar vários links no campo acima já monta a fila.</span>
+    </div>
+
+    <div class="batch-panel hidden" id="batchPanel">
+      <textarea id="batchText" rows="4" spellcheck="false" placeholder="Cole um link por linha (ou separados por vírgula):&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
+      <div class="batch-actions">
+        <span class="muted small" id="batchCount" aria-live="polite"></span>
+        <span class="batch-btns">
+          <button class="btn ghost" id="btnBatchCancel" type="button">Cancelar</button>
+          <button class="btn primary" id="btnBatchAdd" type="button">Adicionar à fila</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="queue hidden" id="queuePanel">
+      <div class="queue-head">
+        <strong id="queueTitle">Fila de downloads</strong>
+        <span class="muted small" id="queueSummary" aria-live="polite"></span>
+        <span class="queue-btns">
+          <button class="btn ghost hidden" id="btnBatchCancelAll" type="button">Cancelar tudo</button>
+          <button class="mini" id="btnQueueClear" type="button">Limpar fila</button>
+          <button class="btn primary hidden" id="btnBatchDownload" type="button">Baixar todos</button>
+        </span>
+      </div>
+      <ul class="queue-list" id="queueList"></ul>
+    </div>
+
+    <div class="preview hidden" id="preview">
+      <img id="thumb" alt="capa" width="220" height="124" referrerpolicy="no-referrer" />
+      <div class="preview-info">
+        <strong id="vTitle">—</strong>
+        <span class="muted" id="vMeta">—</span>
+        <div class="tags" id="vTags"></div>
+      </div>
+    </div>
+    <div class="error hidden" id="analyzeError" aria-live="polite"></div>
+  </section>
+
+  <!-- ===== OPÇÕES ===== -->
+  <section class="card" id="optCard">
+    <div class="card-head">
+      <div>
+        <h2><span class="step">02</span> Personalizar download</h2>
+        <p class="muted">Escolha formato, qualidade, nome e onde salvar.</p>
+      </div>
+    </div>
+
+    <div class="seg" id="modeSeg">
+      <button data-mode="mp4" class="active">▣ Vídeo MP4</button>
+      <button data-mode="mp3">♪ Áudio MP3</button>
+    </div>
+
+    <div class="grid2">
+      <div class="field full">
+        <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio fundidos</span></label>
+        <div class="quals" id="quals">
+          <button data-q="best" class="active">Máxima<small class="qsz" data-sz="best"></small></button>
+          <button data-q="1080">1080p<small class="qsz" data-sz="1080"></small></button>
+          <button data-q="720">720p<small class="qsz" data-sz="720"></small></button>
+          <button data-q="480">480p<small class="qsz" data-sz="480"></small></button>
+          <button data-q="360">360p<small class="qsz" data-sz="360"></small></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field hidden" id="mp3Field">
+      <label>Qualidade do MP3 <span class="hint">taxa de bits (maior = melhor e mais pesado)</span></label>
+      <div class="quals" id="mp3quals">
+        <button data-mq="320K" class="active">320 kbps<small class="qsz" data-msz="320"></small><em>máxima</em></button>
+        <button data-mq="256K">256 kbps<small class="qsz" data-msz="256"></small></button>
+        <button data-mq="192K">192 kbps<small class="qsz" data-msz="192"></small><em>recomendado</em></button>
+        <button data-mq="128K">128 kbps<small class="qsz" data-msz="128"></small></button>
+        <button data-mq="96K">96 kbps<small class="qsz" data-msz="96"></small></button>
+        <button data-mq="64K">64 kbps<small class="qsz" data-msz="64"></small><em>voz</em></button>
+      </div>
+    </div>
+
+    <div class="estimate" id="estimateBox">
+      <span class="est-ico">⤓</span>
+      <span>Tamanho final estimado: <strong id="estSize">analise um vídeo</strong></span>
+      <span class="muted small" id="estNote"></span>
+    </div>
+
+    <div class="grid2">
+      <div class="field">
+        <label>Nome do arquivo</label>
+        <div class="name-row">
+          <input id="filename" placeholder="meu-video" spellcheck="false" />
+          <span class="ext" id="extLabel">.mp4</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Onde salvar</label>
+        <div class="folder-row">
+          <input id="folder" readonly placeholder="Escolha uma pasta…" />
+          <button class="btn" id="btnFolder">Procurar…</button>
+          <button class="btn ghost" id="btnOpenFolder" title="Abrir pasta">⧉</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dl-zone">
+      <button class="btn primary xl" id="btnDownload">⬇ Baixar agora</button>
+      <button class="btn ghost hidden" id="btnCancel">Cancelar</button>
+    </div>
+
+    <div class="progress hidden" id="progressBox">
+      <div class="progress-top">
+        <strong id="pctLabel">0%</strong>
+        <span class="muted mono" id="speedLabel">— · ETA —</span>
+        <span class="status-chip" id="statusChip">baixando</span>
+      </div>
+      <div class="bar big"><i id="barDl"></i></div>
+      <div class="dl-file mono hidden" id="dlFile"></div>
+    </div>
+    <div class="error hidden" id="dlError" aria-live="polite"></div>
+    <div class="success hidden" id="dlSuccess" aria-live="polite"></div>
+  </section>
+
+  <footer class="foot">
+    <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ verificar atualizações</button></span>
+    <span class="muted small">yt-dlp + ffmpeg · 100% local</span>
+  </footer>
+</main>
+
+<div id="toasts"></div>
+
+<script src="batch-links.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

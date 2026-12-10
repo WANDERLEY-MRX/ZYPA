@@ -1,0 +1,119 @@
+{
+  "name": "zypa",
+  "productName": "ZYPA",
+  "version": "1.5.0",
+  "description": "ZYPA — Baixador moderno de vídeos e MP3 do YouTube",
+  "main": "main.js",
+  "author": "ZYPA",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "fetch:bin": "node scripts/fetch-binaries.js",
+    "fetch:fonts": "node scripts/fetch-fonts.js",
+    "prebuild": "node scripts/fetch-binaries.js",
+    "build": "electron-builder --win --x64",
+    "dist": "npm run build",
+    "dist-portable": "electron-builder --win portable --x64",
+    "verify": "node scripts/verify-build.js",
+    "make-icons": "node scripts/make-icons.js",
+    "make:manifest": "node scripts/make-release-manifest.js",
+    "sign:update": "node scripts/sign-update.js",
+    "release:patch": "npm version patch -m \"release v%s\" && git push --follow-tags",
+    "release:minor": "npm version minor -m \"release v%s\" && git push --follow-tags",
+    "release:major": "npm version major -m \"release v%s\" && git push --follow-tags"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "png-to-ico": "3.0.2",
+    "sharp": "0.35.6"
+  },
+  "build": {
+    "appId": "com.zypa.app",
+    "productName": "ZYPA",
+    "copyright": "Copyright © 2026 ZYPA",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "**/*",
+          "!*.zip",
+          "!*.tmp",
+          "!*.part*",
+          "!SHA2-256SUMS"
+        ]
+      }
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ZYPA",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "displayLanguageSelector": false,
+      "language": "1046",
+      "artifactName": "ZYPA-Setup-${version}.${ext}",
+      "differentialPackage": false,
+      "runAfterFinish": true
+    },
+    "portable": {
+      "artifactName": "ZYPA-Portable-${version}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
+  },
+  "zypa": {
+    "updateUrl": "https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json"
+  }
+}

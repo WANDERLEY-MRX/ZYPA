@@ -1,1 +1,108 @@
 # ZYPA
+
+Baixador de vídeos e MP3 do YouTube para Windows 10/11 (x64), feito em Electron.
+O app é **100% local**: o download acontece na sua máquina, com `yt-dlp` e `ffmpeg`
+embutidos no instalador. Não há servidor, conta ou login.
+
+## O que ele faz
+
+- Baixa vídeo em MP4 (Máxima, 1080p, 720p, 480p ou 360p).
+- Extrai áudio em MP3 (64 a 320 kbps).
+- Baixa vários vídeos de uma vez: cole vários links (um por linha, separados
+  por vírgula ou colados direto no campo de link) e eles entram numa fila sem
+  limite de itens, com capa, progresso por item e downloads em sequência;
+  um link com erro não interrompe os demais.
+- Mostra título, canal, duração, capa e tamanho estimado antes de baixar.
+- Escolhe a pasta de destino, mostra progresso, velocidade e tempo restante.
+- Cancela o download sem deixar processo pendurado.
+- Atualiza o `yt-dlp` quando o YouTube muda alguma coisa.
+- Verifica atualizações do próprio app por um manifesto assinado.
+
+## Instalar
+
+1. Baixe `ZYPA-Setup-<versão>.exe` na página de Releases.
+2. Execute o instalador. Ele instala **somente para o seu usuário** (não pede admin).
+3. Abra o ZYPA pelo atalho da área de trabalho ou do menu Iniciar.
+
+Também existe a versão `ZYPA-Portable-<versão>.exe`, que não instala nada.
+Na versão portátil, os dados ficam em `ZYPA-Dados` ao lado do executável quando a
+pasta é gravável; caso contrário, em `%APPDATA%\ZYPA`.
+
+### Aviso do Windows
+
+O ZYPA ainda **não tem certificado de assinatura de código**. Por isso o Windows
+pode mostrar "O Windows protegeu o seu PC" (SmartScreen) na primeira execução.
+Clique em **Mais informações → Executar assim mesmo**. Quando houver certificado,
+basta configurar `CSC_LINK`/`CSC_KEY_PASSWORD` no build; nenhuma mudança de código
+é necessária.
+
+## Desenvolver
+
+Requisitos: Windows 10/11 x64, Node.js 24+ e npm 11+.
+
+```powershell
+npm ci
+npm run fetch:bin    # baixa yt-dlp/ffmpeg com SHA-256 fixado
+npm start
+```
+
+Para gerar o instalador:
+
+```powershell
+npm run build
+npm run verify
+```
+
+Os artefatos saem em `dist/`:
+
+- `ZYPA-Setup-<versão>.exe`
+- `ZYPA-Portable-<versão>.exe`
+- `win-unpacked/` (usado na verificação)
+
+## Estrutura
+
+```
+main.js              processo principal (janela, IPC, downloads, updates)
+preload.js           ponte segura entre main e renderer
+lib/                 lógica testável (segurança, versão, rede, yt-dlp...)
+src/                 interface (HTML/CSS/JS) e fontes locais
+scripts/             build, download de binários, assinatura, verificação
+test/                testes com node:test
+docs/                atualizações, segurança e release
+bin/                 binários baixados (não vão para o Git)
+```
+
+## Segurança
+
+- `contextIsolation`, `sandbox`, `nodeIntegration: false`.
+- Fuses do Electron: sem `RunAsNode`, sem `NODE_OPTIONS`, sem inspect, asar obrigatório.
+- CSP estrita, sem scripts/estilos inline e sem fontes remotas.
+- Só links HTTPS do YouTube; somente hosts do GitHub para downloads.
+- Nomes de arquivo e pastas validados contra path traversal.
+- Manifesto de atualização assinado com Ed25519.
+- Downloads de binários conferidos por SHA-256 antes de executar.
+
+Detalhes em [docs/SEGURANCA.md](docs/SEGURANCA.md).
+
+## Atualizações
+
+O canal é o repositório público `WANDERLEY-MRX/ZYPA`, no GitHub Releases:
+
+```
+https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json
+```
+
+O manifesto é assinado e o instalador é conferido por SHA-256. Veja
+[docs/ATUALIZACOES.md](docs/ATUALIZACOES.md) e [docs/RELEASE.md](docs/RELEASE.md).
+
+## Licença e créditos
+
+O código do ZYPA é distribuído sem licença aberta (`UNLICENSED`). Os componentes
+de terceiros mantêm suas licenças:
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense.
+- [FFmpeg](https://github.com/BtbN/FFmpeg-Builds) — build LGPL; licença em `bin/ffmpeg-LICENSE.txt`.
+- [Inter](https://rsms.me/inter/) e [JetBrains Mono](https://www.jetbrains.com/lp/mono/) — SIL Open Font License.
+
+Baixe apenas conteúdo que você tem direito de baixar. O ZYPA não contorna DRM,
+login, idade ou bloqueio regional.

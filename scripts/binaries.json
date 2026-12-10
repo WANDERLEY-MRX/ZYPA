@@ -1,0 +1,13 @@
+{
+  "ytdlp": {
+    "version": "2026.12.06",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe",
+    "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5"
+  },
+  "ffmpeg": {
+    "version": "2026-12-10-lgpl",
+    "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip",
+    "sha256": "3c7805a8d19799df68c401abce5201848782130c1b38ecf57227cce0d9dee3e2",
+    "source": "https://github.com/BtbN/FFmpeg-Builds"
+  }
+}
