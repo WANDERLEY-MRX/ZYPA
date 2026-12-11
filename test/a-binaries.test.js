@@ -33,6 +33,10 @@ function fakeExe(file, versionLine, { broken = false } = {}) {
   // (hostname.exe ignora args; node.exe rejeita -version do ffmpeg).
   // Script #!/bin/sh não executa como .exe e quebrava o CI.
   fs.copyFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'hostname.exe'), file);
+  // hostname.exe tem ~20KB < mínimo de 100KB do probe: overlay de zeros no
+  // fim do PE (Windows ignora) só p/ passar do tamanho mínimo.
+  const size = fs.statSync(file).size;
+  if (size < 110 * 1024) fs.appendFileSync(file, Buffer.alloc(110 * 1024 - size));
   fs.chmodSync(file, 0o755);
   return file;
 }
