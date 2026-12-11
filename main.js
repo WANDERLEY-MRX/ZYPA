@@ -42,6 +42,7 @@ const updater = require('./lib/updater');
 const { spawnManaged, killTree, killAllChildren } = require('./lib/runner');
 const { createLogger } = require('./lib/logger');
 const batchFolderLib = require('./lib/batch-folder');
+const { readClipboardMultiFormat } = require('./lib/clipboard-text');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
 const APP_SCHEME = 'zypa';
@@ -947,13 +948,21 @@ function boot() {
   });
 
   // 🔒 Leitura limitada (links cabem de sobra); escrita idem.
+  // Multi-formato com retry: copiar de alguns apps deixa só HTML/RTF,
+  // sem texto puro — readText() sozinho voltava vazio e o botão Colar
+  // recusava link válido (bug 1.7.2). Log só com fonte/formatos/tamanho,
+  // nunca o conteúdo.
   handle('clipboard:read', async () => {
-    const full = String(clipboard.readText() || '');
+    const { text: full, source, formats } = await readClipboardMultiFormat(clipboard);
     const LIMIT = 64 * 1024;
+    if (logger) logger.info('clipboard:read', 'source=' + (source || 'vazio'),
+      'formats=' + (formats.join(',') || '-'), 'len=' + full.length);
     return {
       text: full.slice(0, LIMIT),
       truncated: full.length > LIMIT,
-      totalLength: full.length
+      totalLength: full.length,
+      source,
+      formats
     };
   });
 

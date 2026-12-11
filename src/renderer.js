@@ -259,11 +259,18 @@ $('btnPaste').onclick = async () => {
   $('btnPaste').disabled = true;
   try {
     const clip = await window.zypa.readClipboard();
-    const raw = clip && typeof clip === 'object' ? clip.text : clip;
+    let raw = clip && typeof clip === 'object' ? clip.text : clip;
     const api = batchApi();
-    const text = api.sanitizeClipboardText ? api.sanitizeClipboardText(raw) : (typeof raw === 'string' ? raw.trim() : '');
+    const sanitize = (v) => (api.sanitizeClipboardText ? api.sanitizeClipboardText(v) : (typeof v === 'string' ? v.trim() : ''));
+    let text = sanitize(raw);
+    if (!text && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      // Fallback: a leitura do processo principal voltou vazia (formato
+      // que ele não enxergou). O clique é gesto do usuário e a origem
+      // zypa:// é segura; se o navegador negar, segue para o aviso.
+      try { text = sanitize(await navigator.clipboard.readText()); } catch { /* sem permissão: aviso abaixo */ }
+    }
     if (!text) {
-      toast('A área de transferência não contém um link válido — nada foi colado');
+      toast('A área de transferência está vazia — copie um link do YouTube e toque em Colar de novo');
       return;
     }
     if (clip && clip.truncated) {

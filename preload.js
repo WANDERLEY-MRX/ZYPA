@@ -48,7 +48,12 @@ contextBridge.exposeInMainWorld('zypa', {
     const r = await invoke('clipboard:read');
     const text = r && typeof r.text === 'string' ? r.text
       : (typeof r === 'string' ? r : '');
-    return { text, truncated: !!(r && r.truncated) };
+    return {
+      text,
+      truncated: !!(r && r.truncated),
+      source: r && typeof r.source === 'string' ? r.source : '',
+      formats: r && Array.isArray(r.formats) ? r.formats.filter((f) => typeof f === 'string') : []
+    };
   },
   writeClipboard: (text) => invoke('clipboard:write', typeof text === 'string' ? text : ''),
   getThemeSystem: () => invoke('get-theme-system'),

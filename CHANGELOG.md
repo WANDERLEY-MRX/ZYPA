@@ -3,6 +3,11 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.7.3 — Colar que enxerga o link copiado
+
+- **Botão Colar corrigido de verdade.** Copiar um link de alguns aplicativos (WhatsApp, compartilhar do navegador) deixava o conteúdo num formato que a leitura antiga não enxergava — o app dizia que a área de transferência não tinha link válido mesmo com o link copiado. Agora ele lê em vários formatos, tenta de novo se a cópia ainda estiver chegando e só avisa "área de transferência vazia" quando ela está vazia mesmo.
+- Inclui tudo da 1.7.2 abaixo.
+
 ## 1.7.2 — Nome de verdade na fila
 
 - **"Buscando nome…" não fica eterno.** Se a busca do título começava enquanto o app estava ocupado, ela morria em silêncio e o item ficava sem nome. Agora ela reagenda até liberar, tenta de novo em erro temporário e o título real substitui o aviso assim que chega.
