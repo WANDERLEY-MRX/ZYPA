@@ -44,6 +44,18 @@ Se você baixou da página oficial e o SHA-256 conferiu, clique em
 **Mais informações → Executar assim mesmo**. Se o antivírus reclamar, confira
 o hash primeiro; conferindo, libere o arquivo na quarentena do antivírus.
 
+## Enviar pelo WhatsApp
+
+Os dois arquivos (instalador e portátil, ~210 MB cada) cabem no limite de
+documento do WhatsApp (2 GB) e podem ser enviados como **Documento**
+(clipe → Documento), sem compressão. Quem recebe: baixar o documento,
+executar o arquivo e, se o Windows mostrar "O Windows protegeu o seu PC",
+clicar em **Mais informações → Executar assim mesmo** (ainda não há
+certificado de assinatura; confira o SHA-256 em `checksums.txt` da release
+se quiser certeza da integridade). Se algum cliente do WhatsApp recusar
+`.exe`, envie o `.zip` correspondente da mesma release e peça para extrair
+antes de executar.
+
 ## Code signing policy
 
 Free code signing provided by SignPath.io, certificate by SignPath Foundation.

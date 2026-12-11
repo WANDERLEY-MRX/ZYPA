@@ -466,6 +466,33 @@ function fmtGB(bytes) {
   return (bytes / 1073741824).toFixed(1).replace('.', ',') + ' GB';
 }
 
+// Extensão final garantida: se o yt-dlp entregar .mpeg/.m4a/.webm num pedido
+// MP3 (ou .mkv/.webm num MP4), converte de verdade com o ffmpeg embutido
+// (libmp3lame no kbps escolhido / remux p/ mp4) — nunca só renomeia.
+async function ensureFinalExtension(file, mode, audioQuality, ffmpegDir) {
+  const want = mode === 'mp3' ? '.mp3' : '.mp4';
+  if (path.extname(file).toLowerCase() === want) return file;
+  const dest = file.slice(0, file.length - path.extname(file).length) + want;
+  if (fs.existsSync(dest)) return file;
+  const ffmpeg = path.join(ffmpegDir, 'ffmpeg.exe');
+  const kbps = String(audioQuality || '192K').replace(/K$/i, 'k');
+  const args = mode === 'mp3'
+    ? ['-nostdin', '-v', 'error', '-i', file, '-vn', '-codec:a', 'libmp3lame', '-b:a', kbps, '-y', dest]
+    : ['-nostdin', '-v', 'error', '-i', file, '-c', 'copy', '-movflags', '+faststart', '-y', dest];
+  const code = await new Promise((resolve) => {
+    let child;
+    try { child = spawnManaged(ffmpeg, args, {}); } catch { return resolve(-1); }
+    const t = setTimeout(() => killTree(child), 30 * 60 * 1000);
+    child.on('error', () => { clearTimeout(t); resolve(-1); });
+    child.on('close', (c) => { clearTimeout(t); resolve(c); });
+  });
+  let ok = false;
+  try { ok = code === 0 && fs.statSync(dest).size > 0; } catch { ok = false; }
+  if (!ok) { try { fs.rmSync(dest, { force: true }); } catch {} return file; }
+  try { fs.rmSync(file, { force: true }); } catch {}
+  return dest;
+}
+
 async function startDownload(payload) {
   // trava SÍNCRONA antes de qualquer await (core-07): duas chamadas
   // simultâneas não passam mais as duas pelo BUSY.
@@ -556,27 +583,28 @@ async function startDownload(payload) {
     const startedAt = Date.now();
     const preExisting = ytdlp.snapshotHomonyms(folder, safe, fs);
 
-    const finish = (result) => {
-      const file = findFinalFile(result.file, folder, safe, startedAt, preExisting);
+    const finish = async (result) => {
+      let file = findFinalFile(result.file, folder, safe, startedAt, preExisting);
       if (!file) {
         const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
         if (cls.class === 'live') throw new AppError('DL_LIVE', cls.message);
         throw new AppError('DOWNLOAD_NO_FILE',
           'O download terminou, mas o arquivo novo não foi encontrado/validado na pasta. Confira a pasta de destino.');
       }
+      file = await ensureFinalExtension(file, settings.mode, settings.audioQuality, ffmpegDir);
       lastOutputFile = file;
       pushProgress({ pct: 100, speed: '—', eta: '—', status: 'concluído' });
       return { file, renamed, savedAs: path.basename(file) };
     };
 
     let result = await runDownloadAttempt(buildArgs(true), ytPath, settings.mode);
-    if (result.code === 0) return finish(result);
+    if (result.code === 0) return await finish(result);
 
     const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
     if (cls.class === 'ffmpeg' || cls.class === 'format') {
       pushProgress({ pct: 50, speed: '—', eta: '—', status: cls.class === 'ffmpeg' ? 'tentando sem capa' : 'tentando formato alternativo' });
       const second = await runDownloadAttempt(buildArgs(false), ytPath, settings.mode);
-      if (second.code === 0) return finish(second);
+      if (second.code === 0) return await finish(second);
       const cls2 = ytdlp.classifyDownloadError(second.logs.join('\n'), second.code);
       throw new AppError('DL_' + cls2.class.toUpperCase().replace(/-/g, '_'), cls2.message);
     }

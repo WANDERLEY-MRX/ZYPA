@@ -116,7 +116,8 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
-    }
+    },
+    "compression": "maximum"
   },
   "zypa": {
     "updateUrl": "https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json"
