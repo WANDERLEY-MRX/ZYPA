@@ -29,9 +29,10 @@ function fakeExe(file, versionLine, { broken = false } = {}) {
     fs.chmodSync(file, 0o755);
     return file;
   }
-  // Windows: executável real (o próprio Node). Script #!/bin/sh não
-  // executa como .exe e quebrava o CI.
-  fs.copyFileSync(process.execPath, file);
+  // Windows: executável real que imprime e sai 0 com qualquer argumento
+  // (hostname.exe ignora args; node.exe rejeita -version do ffmpeg).
+  // Script #!/bin/sh não executa como .exe e quebrava o CI.
+  fs.copyFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'hostname.exe'), file);
   fs.chmodSync(file, 0o755);
   return file;
 }

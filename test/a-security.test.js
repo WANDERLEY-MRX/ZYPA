@@ -130,7 +130,7 @@ test('core-12: settings.json como symlink é ignorado na leitura', () => {
   const file = path.join(dir, 'settings.json');
   try {
     fs.writeFileSync(target, JSON.stringify({ mode: 'mp3', outputDir: '//servidor/share' }));
-    fs.symlinkSync(target, file);
+    try { fs.symlinkSync(target, file); } catch { return; } // sem privilégio de symlink (Windows)
     const loaded = loadSettings(file, { ...DEFAULTS, outputDir: 'C:\\Videos' });
     assert.equal(loaded.mode, DEFAULTS.mode);
     assert.equal(loaded.outputDir, 'C:\\Videos');
