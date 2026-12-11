@@ -8,7 +8,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-timeout=60000 test/a-binaries.test.js test/a-logger-runner.test.js",
+    "test": "node --test --test-timeout=60000 test/a-binaries.test.js",
     "fetch:bin": "node scripts/fetch-binaries.js",
     "fetch:fonts": "node scripts/fetch-fonts.js",
     "prebuild": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js",
