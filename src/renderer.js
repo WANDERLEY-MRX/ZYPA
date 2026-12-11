@@ -709,8 +709,20 @@ function sleepUnlessBusy(ms) {
     tick();
   });
 }
+let titleFetchRetryTimer = null;
 function scheduleTitleFetch() {
   if (titleFetchPromise) return titleFetchPromise;
+  // Chamado enquanto ocupado (analisando/baixando/preparando): NÃO morre
+  // em silêncio deixando "Buscando nome…" eterno — reagenda até liberar.
+  if (titleFetchBusy()) {
+    if (!titleFetchRetryTimer) {
+      titleFetchRetryTimer = setTimeout(() => {
+        titleFetchRetryTimer = null;
+        scheduleTitleFetch();
+      }, 1500);
+    }
+    return null;
+  }
   const api = batchApi();
   if (!api.nextTitleFetchItem || !window.zypa || !window.zypa.analyzeUrl) return null;
   titleFetchPromise = (async () => {
@@ -746,6 +758,15 @@ function scheduleTitleFetch() {
           }
           if (code === 'BUSY' || code === 'CANCELED') break;
           const cls = api.classifyQueueError ? api.classifyQueueError(code) : { class: '' };
+          // Transitório: volta p/ pendente e tenta de novo (máx. 2 retries)
+          // em vez de ficar "Nome não carregado" para sempre na sessão.
+          if (cls.transient && queue.includes(item) && !item._removing) {
+            item.titleAttempts = (item.titleAttempts || 0) + 1;
+            if (item.titleAttempts <= 2) {
+              item.titleState = 'pending';
+              renderQueue();
+            }
+          }
           const cooldown = api.titleFetchCooldownMs ? api.titleFetchCooldownMs(cls.class) : 0;
           if (cooldown) titleFetchCooldownUntil = Date.now() + cooldown;
         }

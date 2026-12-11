@@ -121,3 +121,20 @@ test('runner: UTF-8 e linha divididos entre chunks chegam inteiros', async () =>
   });
   assert.equal(lines.join(''), 'Vídeo ação\nsegunda linha\n');
 });
+
+test('nome na fila: youtu.be sai de "Buscando nome…" p/ título real', () => {
+  const parsed = batch.parseBatchLinks('https://youtu.be/DWHob3jGLjs');
+  assert.equal(parsed.links.length, 1);
+  const item = { url: parsed.links[0].url, id: parsed.links[0].id, title: '', titleState: 'pending', status: 'queued' };
+  assert.equal(batch.queueHeading(item), 'Buscando nome…');
+  assert.equal(batch.nextTitleFetchItem([item], false), item);
+  // mock da resposta de metadados (analyze-url) com título acentuado
+  const info = { title: 'Vídeo de teste — ação e coração' };
+  item.title = batch.cleanTitleText(info.title);
+  item.titleState = 'done';
+  assert.equal(batch.queueHeading(item), 'Vídeo de teste — ação e coração');
+  assert.equal(batch.nextTitleFetchItem([item], false), null);
+  // falha: fallback claro, sem lixo
+  const failed = { url: item.url, id: item.id, title: '', titleState: 'failed', status: 'queued' };
+  assert.match(batch.queueHeading(failed), /Nome não carregado/);
+});
