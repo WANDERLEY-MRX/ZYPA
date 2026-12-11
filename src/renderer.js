@@ -166,7 +166,7 @@ function applyModeUi() {
   updateEstimate();
 }
 document.querySelectorAll('#modeSeg button').forEach((b) => {
-  b.onclick = () => { state.mode = b.dataset.mode; applyModeUi(); persistSettingsSoon(); };
+  b.onclick = () => { state.mode = b.dataset.mode; applyModeUi(); persistSettingsSoon(); renderQueue(); };
 });
 document.querySelectorAll('#quals button').forEach((b) => {
   b.onclick = () => {
@@ -221,17 +221,19 @@ $('btnPaste').onclick = async () => {
     const parsed = parseBatchLinks(text);
     if (parsed.links.length > 1) {
       const stats = addLinksToQueue(parsed);
-      reportQueueStats(stats, parsed);
+      reportQueueStats(stats, parsed, parsed.links.length);
       $('url').value = '';
       invalidatePreview();
+      updateUrlHint();
     } else {
       $('url').value = text.trim();
       invalidatePreview();
+      updateUrlHint();
     }
   }
   catch { toast('Não foi possível colar'); }
 };
-$('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); $('url').focus(); };
+$('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); updateUrlHint(); $('url').focus(); };
 
 // ---------- ABERTURA ----------
 function setBoot(text, pct) {
@@ -281,6 +283,7 @@ async function boot() {
     }
     if (!d.allOk) throw new Error('Não foi possível preparar os componentes. Tente novamente.');
     state.depsReady = true;
+    scheduleTitleFetch(); // fila restaurada sem nome busca em 2º plano
     setBoot('Pronto! ✓', 100);
     setTimeout(() => $('boot').classList.add('done'), 450);
   } catch (e) {
@@ -293,6 +296,9 @@ async function boot() {
 
 // ---------- ANALISAR ----------
 function extractFilename(title) {
+  if (window.ZypaBatch && window.ZypaBatch.filenameFromTitle) {
+    return window.ZypaBatch.filenameFromTitle(title);
+  }
   let s = (title || 'zypa-video').replace(/[\u0000-\u001f<>:"/\\|?*%]/g, '').replace(/\s+/g, ' ').trim();
   // corta por code point: emoji no limite não vira surrogate órfão (onda-08)
   s = Array.from(s.replace(/[. ]+$/g, '')).slice(0, 80).join('').trim() || 'zypa-video';
@@ -325,6 +331,9 @@ $('url').addEventListener('input', invalidatePreview);
 
 async function analyzeCurrent(url) {
   const info = await window.zypa.analyzeUrl(url);
+  if (window.ZypaBatch && window.ZypaBatch.cleanTitleText) {
+    info.title = window.ZypaBatch.cleanTitleText(info.title) || 'Sem título';
+  }
   state.info = info;
   state.infoUrl = url;
   if (info.thumbnail) {
@@ -391,17 +400,35 @@ async function analyzeCurrent(url) {
   return info;
 }
 
+// Campo único inteligente: a dica diz o que vai acontecer ANTES do clique.
+function updateUrlHint() {
+  const hint = $('urlHint');
+  if (!hint) return;
+  const n = parseBatchLinks($('url').value).links.length;
+  hint.textContent = n > 1
+    ? `${n} links detectados — ao analisar/colar, eles entram na fila (um download por vez).`
+    : n === 1
+      ? '1 link detectado — toque em Analisar, ou adicione à fila abaixo.'
+      : '1 link: toque em Analisar. Vários links colados: entram na fila automaticamente.';
+}
+$('url').addEventListener('input', updateUrlHint);
+
 $('btnAnalyze').onclick = async () => {
   const url = $('url').value.trim();
   if (!url) return toast('Cole um link primeiro');
   const parsedMany = parseBatchLinks(url);
   if (parsedMany.links.length > 1) {
     const stats = addLinksToQueue(parsedMany);
-    reportQueueStats(stats, parsedMany);
+    reportQueueStats(stats, parsedMany, parsedMany.links.length);
     $('url').value = '';
     invalidatePreview();
+    updateUrlHint();
     return;
   }
+  // análise manual tem prioridade: a busca de nome em 2º plano para e a
+  // que já estiver voando termina antes (main aceita uma análise por vez)
+  manualAnalyzeActive = true;
+  await settleTitleFetch();
   $('btnAnalyze').disabled = true;
   $('btnAnalyze').textContent = '⏳ Analisando…';
   $('analyzeError').classList.add('hidden');
@@ -415,6 +442,8 @@ $('btnAnalyze').onclick = async () => {
   }
   $('btnAnalyze').disabled = false;
   $('btnAnalyze').textContent = 'Analisar';
+  manualAnalyzeActive = false;
+  scheduleTitleFetch();
 };
 $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAnalyze').click(); });
 
@@ -454,6 +483,7 @@ let cancelAll = false;
 let cancelCurrent = false;
 let currentItem = null;
 let queueSeq = 0;
+let manualAnalyzeActive = false; // análise manual pausa a busca de nome
 const QUEUE_MAX = (window.ZypaBatch && window.ZypaBatch.MAX_LINKS) || 1000;
 const QUEUE_STORE_KEY = 'zypa-queue-v1';
 const rowNodes = new Map(); // uid -> <li> (render incremental, onda-06)
@@ -504,7 +534,9 @@ function restoreQueue() {
         key: String(q.key || q.url),
         url: q.url,
         id: String(q.id || ''),
-        title: String(q.title || ''),
+        title: batchApi().cleanTitleText ? batchApi().cleanTitleText(q.title) : String(q.title || ''),
+        titleState: q.title ? 'done' : 'pending',
+        info: null, infoAt: 0, infoUrl: '',
         status: ['queued', 'done', 'error', 'canceled'].includes(q.status) ? q.status : 'queued',
         pct: q.status === 'done' ? 100 : 0, speed: '—', eta: '—',
         file: q.file || null,
@@ -532,7 +564,12 @@ function firstLine(s) {
   return String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || '';
 }
 
-function addLinksToQueue(parsed, presetTitle) {
+function addLinksToQueue(parsed, preset) {
+  // preset (título/análise do link analisado) só vale p/ UM link: vários
+  // links de uma vez buscam o próprio nome, nunca herdam o do vizinho
+  const single = parsed.links.length === 1;
+  const presetTitle = single ? (typeof preset === 'string' ? preset : (preset && preset.title) || '') : '';
+  const presetInfo = single && preset && typeof preset === 'object' ? preset.info : null;
   const stats = {
     added: 0, alreadyInQueue: 0, invalid: parsed.invalid || 0,
     duplicates: parsed.duplicates || 0, truncated: parsed.truncated || 0,
@@ -551,7 +588,11 @@ function addLinksToQueue(parsed, presetTitle) {
       key: link.key,
       url: link.url,
       id: link.id || '',
-      title: presetTitle || '',
+      title: batchApi().cleanTitleText ? batchApi().cleanTitleText(presetTitle) : (presetTitle || ''),
+      titleState: presetTitle ? 'done' : 'pending',
+      info: presetInfo || null,
+      infoAt: presetInfo ? Date.now() : 0,
+      infoUrl: presetInfo ? link.url : '',
       status: 'queued',
       pct: 0, speed: '—', eta: '—',
       file: null, error: '', errorCode: '', attempts: 0
@@ -560,11 +601,13 @@ function addLinksToQueue(parsed, presetTitle) {
   }
   renderQueue();
   persistQueueSoon();
+  scheduleTitleFetch(); // nome em 2º plano, sequencial e espaçado
   return stats;
 }
 
-function reportQueueStats(stats, parsed) {
+function reportQueueStats(stats, parsed, detectedMany) {
   const parts = [];
+  if (detectedMany > 1) parts.push(`Detectei ${detectedMany} links — montei a fila`);
   if (stats.added) parts.push(`${stats.added} adicionado(s) à fila`);
   if (stats.alreadyInQueue || stats.duplicates) parts.push(`${stats.alreadyInQueue + stats.duplicates} duplicado(s) ignorado(s)`);
   const invalid = stats.invalid + (parsed ? parsed.invalid - (stats.invalid || 0) : 0);
@@ -576,6 +619,81 @@ function reportQueueStats(stats, parsed) {
   if (stats.added) {
     $('queuePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+}
+
+// ---------- BUSCA DE NOME EM 2º PLANO (frente H) ----------
+// Ao entrar na fila, o item ganha título + nome de arquivo previsto sem
+// baixar nada: UMA análise por vez, pausa entre buscas, cooldown após
+// erro transitório e parada imediata quando o lote/download manual
+// começa. A análise fica guardada no item e é REAPROVEITADA no download
+// (shouldReuseAnalysis) — é isso que corta metade das requisições por
+// item e reduz o 403/429/antibot transitório no meio do lote.
+let titleFetchPromise = null;
+let titleFetchCooldownUntil = 0;
+function titleFetchBusy() {
+  return queueRunning || state.downloading || manualAnalyzeActive || !state.depsReady;
+}
+function sleepUnlessBusy(ms) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const tick = () => {
+      if (titleFetchBusy() || Date.now() - t0 >= ms) return resolve();
+      setTimeout(tick, Math.min(200, ms));
+    };
+    tick();
+  });
+}
+function scheduleTitleFetch() {
+  if (titleFetchPromise) return titleFetchPromise;
+  const api = batchApi();
+  if (!api.nextTitleFetchItem || !window.zypa || !window.zypa.analyzeUrl) return null;
+  titleFetchPromise = (async () => {
+    try {
+      for (;;) {
+        if (titleFetchBusy()) break;
+        const wait = titleFetchCooldownUntil - Date.now();
+        if (wait > 0) { await sleepUnlessBusy(wait); continue; }
+        const item = api.nextTitleFetchItem(queue, titleFetchBusy());
+        if (!item) break;
+        item.titleState = 'loading';
+        renderQueue();
+        try {
+          const info = await window.zypa.analyzeUrl(item.url);
+          // limpar/remover no meio: resultado de item fora da fila é descartado
+          if (queue.includes(item) && !item._removing) {
+            item.title = api.cleanTitleText ? api.cleanTitleText(info.title) : String(info.title || '');
+            info.title = item.title;
+            item.info = info;
+            item.infoAt = Date.now();
+            item.infoUrl = item.url;
+            item.titleState = item.title ? 'done' : 'failed';
+            renderQueue();
+            persistQueueSoon(); // título persiste na fila salva
+          }
+        } catch (e) {
+          const code = (e && e.code) || '';
+          if (queue.includes(item) && !item._removing) {
+            // BUSY/cancelado não é falha do item: volta p/ pendente e para
+            item.titleState = (code === 'BUSY' || code === 'CANCELED') ? 'pending' : 'failed';
+            renderQueue();
+            persistQueueSoon();
+          }
+          if (code === 'BUSY' || code === 'CANCELED') break;
+          const cls = api.classifyQueueError ? api.classifyQueueError(code) : { class: '' };
+          const cooldown = api.titleFetchCooldownMs ? api.titleFetchCooldownMs(cls.class) : 0;
+          if (cooldown) titleFetchCooldownUntil = Date.now() + cooldown;
+        }
+        await sleepUnlessBusy(api.TITLE_FETCH_PAUSE_MS || 1200);
+      }
+    } finally {
+      titleFetchPromise = null;
+    }
+  })();
+  return titleFetchPromise;
+}
+/** Espera a busca voando terminar (nunca cancela: cancelar envenenaria a próxima operação no main). */
+async function settleTitleFetch() {
+  if (titleFetchPromise) { try { await titleFetchPromise; } catch {} }
 }
 
 function queueStatusLabel(item) {
@@ -592,6 +710,10 @@ function queueSubText(item) {
   if (item.status === 'working') return `${Math.floor(item.pct || 0)}% · ${item.speed || '—'} · ETA ${item.eta || '—'}`;
   if (item.status === 'done' && item.file) return String(item.file).split(/[\\/]/).pop();
   if (item.status === 'error') return firstLine(item.error);
+  if (item.title && batchApi().predictedFilename) {
+    const dur = item.info && item.info.duration ? ` · ${fmtDur(item.info.duration)}` : '';
+    return `Arquivo: ${batchApi().predictedFilename(item.title, state.mode)}${dur}`;
+  }
   return item.url;
 }
 
@@ -686,13 +808,17 @@ function fillQueueTools(item, tools) {
         async (ev) => {
           const b = ev.currentTarget;
           b.disabled = true; b.textContent = 'Atualizando…';
+          manualAnalyzeActive = true;
+          await settleTitleFetch();
           try {
             await window.zypa.updateYtdlp();
             toast('yt-dlp atualizado ✓ Use ↻ Tentar neste item');
           } catch (ue) {
             toast('Falha ao atualizar: ' + ((ue && ue.message) || ue));
           }
+          manualAnalyzeActive = false;
           renderQueue();
+          scheduleTitleFetch();
         }, queueRunning);
     }
   }
@@ -700,6 +826,7 @@ function fillQueueTools(item, tools) {
     mk('↻ Tentar', 'Tentar este item de novo', () => {
       if (queueRunning) return;
       item.status = 'queued'; item.error = ''; item.errorCode = '';
+      if (!item.title) item.titleState = 'pending';
       item.pct = 0; item.attempts = 0; item.showDetails = false;
       renderQueue(); persistQueueSoon();
       runBatch();
@@ -760,9 +887,12 @@ function renderQueue() {
       + (li._enter ? ' queue-enter' : '')
       + (item._removing ? ' queue-exit' : '');
     r.num.textContent = String(idx + 1);
-    r.title.textContent = item.title || (item.id ? `Vídeo ${item.id}` : item.url);
-    r.title.title = item.url;
+    r.title.textContent = batchApi().queueHeading
+      ? batchApi().queueHeading(item)
+      : (item.title || (item.id ? `Vídeo ${item.id}` : item.url));
+    r.title.title = item.title ? `${item.title}\n${item.url}` : item.url;
     r.sub.textContent = queueSubText(item);
+    r.sub.title = r.sub.textContent;
     const working = item.status === 'working';
     r.bar.classList.toggle('hidden', !working);
     if (working) {
@@ -779,7 +909,7 @@ function renderQueue() {
     r.details.classList.toggle('hidden', !showDet);
     if (showDet) r.details.textContent = String(item.error || '');
     const chipKind = working
-      ? (/^Analisando/.test(item.phase || '') ? 'analyzing'
+      ? (/^(Analisando|Preparando)/.test(item.phase || '') ? 'analyzing'
         : /^Tentando/.test(item.phase || '') ? 'retrying' : 'working')
       : item.status;
     r.chip.className = 'qchip ' + chipKind;
@@ -823,7 +953,10 @@ function updateQueueRowProgress(item) {
 // painel de colar vários links
 function setBatchPanel(open) {
   $('batchPanel').classList.toggle('hidden', !open);
-  $('btnBatchToggle').textContent = open ? '✕ Fechar painel de vários links' : '＋ Adicionar vários vídeos de uma vez';
+  const btn = $('btnBatchToggle');
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const strong = btn.querySelector('strong');
+  if (strong) strong.textContent = open ? 'Fechar vários links' : 'Vários links';
   if (open) $('batchText').focus();
 }
 $('btnBatchToggle').onclick = () => setBatchPanel($('batchPanel').classList.contains('hidden'));
@@ -856,11 +989,14 @@ $('btnAddCurrent').onclick = () => {
   if (!raw) return toast('Cole um link primeiro');
   const parsed = parseBatchLinks(raw);
   if (!parsed.links.length) return toast('Cole um link válido do YouTube');
-  const preset = (state.info && state.infoUrl === raw) ? state.info.title : '';
+  // já analisado: título E análise vão junto (download não reanalisa)
+  const preset = (state.info && state.infoUrl === raw)
+    ? { title: state.info.title, info: state.info } : '';
   const stats = addLinksToQueue(parsed, preset);
-  reportQueueStats(stats, null);
+  reportQueueStats(stats, null, parsed.links.length > 1 ? parsed.links.length : 0);
   $('url').value = '';
   invalidatePreview();
+  updateUrlHint();
   $('url').focus();
 };
 $('url').addEventListener('paste', (e) => {
@@ -870,13 +1006,15 @@ $('url').addEventListener('paste', (e) => {
   if (parsed.links.length > 1) {
     e.preventDefault();
     const stats = addLinksToQueue(parsed);
-    reportQueueStats(stats, null);
+    reportQueueStats(stats, null, parsed.links.length);
     $('url').value = '';
+    invalidatePreview();
+    updateUrlHint();
   }
 });
 $('btnQueueClear').onclick = () => {
   if (queueRunning) return;
-  queue.length = 0;
+  queue.length = 0; // busca de nome voando descarta o resultado ao voltar
   enterUids.clear();
   renderQueue();
   persistQueueSoon();
@@ -989,18 +1127,23 @@ async function runBatch() {
   setStatusChip('analisando');
   setDownloadingUi(true);
   notifyQueueState();
+  // lote tem prioridade: busca de nome para; a que voava termina e o
+  // resultado é reaproveitado no item dela (sem cancelar no main)
+  await settleTitleFetch();
+  if (cancelCurrent && !cancelAll) cancelAll = true; // cancelou na espera
 
   let doneCount = 0, errCount = 0, cancelCount = 0, retriedCount = 0;
   let circuit = { cls: '', count: 0, tripped: false };
   let pausedByCircuit = false;
   let firstItem = true;
+  let prevOutcome = null; // pausa maior após retry/erro transitório
   try {
     for (const item of targets) {
       if (cancelAll) break;
       if (!queue.includes(item) || item.status !== 'queued' || item._removing) continue;
       if (!firstItem) {
         cancelCurrent = false;
-        await sleepCancelable(api.ITEM_PAUSE_MS || 1500);
+        await sleepCancelable(api.itemPauseMs ? api.itemPauseMs(prevOutcome) : (api.ITEM_PAUSE_MS || 1500));
       }
       firstItem = false;
       if (cancelAll) break;
@@ -1011,15 +1154,37 @@ async function runBatch() {
       item.phase = ''; item.phaseDetail = '';
       renderQueue();
 
-      let attempt = 0;
-      for (;;) {
-        attempt++;
-        item.attempts = attempt;
-        try {
-          // análise antes de baixar: título + gate live/playlist.
-          // Erro permanente aqui NÃO tenta baixar (não martela o YouTube).
-          item.phase = 'Analisando…';
-          item.phaseDetail = item.url;
+      let itemRetried = false;
+      prevOutcome = null;
+      try {
+        // Retry automático só p/ transitório (403/429/antibot/rede), com
+        // backoff+jitter — mesma política pura testada em batch-links.
+        const runAttempt = api.withTransientRetry
+          ? (task) => api.withTransientRetry(task, {
+              sleep: sleepCancelable,
+              shouldStop: () => cancelAll || cancelCurrent,
+              onRetry: ({ attempt, delayMs, error }) => {
+                itemRetried = true;
+                retriedCount++;
+                item.phase = `Tentando de novo (${attempt}/${maxRetries})…`;
+                item.phaseDetail = `${firstLine((error && error.message) || error)} · aguardando ${Math.round(delayMs / 1000)}s`;
+                item.converting = false;
+                $('barDl').parentElement.classList.remove('converting');
+                setBarIndeterminate($('barDl').parentElement, true);
+                $('pctLabel').textContent = '—';
+                setStatusChip('tentando de novo', 'retrying');
+                renderQueue();
+              }
+            })
+          : (task) => task(1);
+        await runAttempt(async (attempt) => {
+          item.attempts = attempt;
+          // REUSO (frente H): análise da busca de nome vale por 30min —
+          // baixar NÃO analisa de novo nem no retry. Sem reuso, analisa:
+          // título + gate live/playlist; erro permanente não tenta baixar.
+          const reuse = !!(api.shouldReuseAnalysis && api.shouldReuseAnalysis(item));
+          item.phase = reuse ? 'Preparando…' : 'Analisando…';
+          item.phaseDetail = item.title || item.url;
           item.converting = false;
           setBarFill($('barDl'), 0, true);
           $('barDl').parentElement.classList.remove('converting');
@@ -1028,9 +1193,19 @@ async function runBatch() {
           $('speedLabel').textContent = '— · ETA —';
           setStatusChip('analisando');
           renderQueue();
-          const info = await window.zypa.analyzeUrl(item.url);
-          if (cancelAll || cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
-          item.title = info.title;
+          let info;
+          if (reuse) {
+            info = item.info;
+          } else {
+            info = await window.zypa.analyzeUrl(item.url);
+            if (cancelAll || cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
+            item.info = info;
+            item.infoAt = Date.now();
+            item.infoUrl = item.url;
+          }
+          item.title = api.cleanTitleText ? api.cleanTitleText(info.title) : info.title;
+          info.title = item.title;
+          item.titleState = item.title ? 'done' : item.titleState;
           let filename = extractFilename(info.title);
           if (usedNames.has(filename.toLowerCase())) {
             filename = filename + '-' + (item.id || item.uid);
@@ -1053,57 +1228,34 @@ async function runBatch() {
           if (r.renamed) {
             toast(`"${filename}" já existia na pasta — salvei como ${r.savedAs}`);
           }
-          doneCount++;
-          circuit = api.circuitStep ? api.circuitStep(circuit, { ok: true }) : circuit;
-          break;
-        } catch (e) {
-          const code = (e && e.code) || '';
-          const msg = String((e && e.message) || e || '');
-          if (code === 'CANCELED' || cancelAll || cancelCurrent || /cancelad/i.test(msg)) {
-            item.status = 'canceled';
-            item.phase = '';
-            cancelCount++;
-            break;
-          }
-          if (code === 'FOLDER_CHANGED') {
-            item.status = 'queued'; // volta p/ fila; lote pausa com aviso
-            item.phase = '';
-            pausedByCircuit = true;
-            showError(msg);
-            $('dlError').classList.remove('hidden');
-            toast('Lote pausado: a pasta mudou no meio do lote');
-            break;
-          }
+        });
+        doneCount++;
+        prevOutcome = { retried: itemRetried };
+        circuit = api.circuitStep ? api.circuitStep(circuit, { ok: true }) : circuit;
+      } catch (e) {
+        const code = (e && e.code) || '';
+        const msg = String((e && e.message) || e || '');
+        if (code === 'CANCELED' || cancelAll || cancelCurrent || /cancelad/i.test(msg)) {
+          item.status = 'canceled';
+          item.phase = '';
+          cancelCount++;
+        } else if (code === 'FOLDER_CHANGED') {
+          item.status = 'queued'; // volta p/ fila; lote pausa com aviso
+          item.phase = '';
+          pausedByCircuit = true;
+          showError(msg);
+          $('dlError').classList.remove('hidden');
+          toast('Lote pausado: a pasta mudou no meio do lote');
+        } else {
           const cls = api.classifyQueueError
             ? api.classifyQueueError(code)
             : { class: '', transient: false, systemic: false, permanent: false };
-          // retry automático só p/ transitório (403/429/antibot/rede…)
-          if (cls.transient && attempt <= maxRetries) {
-            const delay = api.retryDelayMs ? api.retryDelayMs(cls.class, attempt) : 5000;
-            retriedCount++;
-            item.phase = `Tentando de novo (${attempt}/${maxRetries})…`;
-            item.phaseDetail = `${firstLine(msg)} · aguardando ${Math.round(delay / 1000)}s`;
-            item.converting = false;
-            $('barDl').parentElement.classList.remove('converting');
-            setBarIndeterminate($('barDl').parentElement, true);
-            $('pctLabel').textContent = '—';
-            setStatusChip('tentando de novo', 'retrying');
-            renderQueue();
-            await sleepCancelable(delay);
-            if (cancelAll || cancelCurrent) {
-              item.status = 'canceled';
-              item.phase = '';
-              cancelCount++;
-              break;
-            }
-            item.phase = '';
-            continue;
-          }
           item.status = 'error';
           item.error = msg || 'Falha no download.';
           item.errorCode = code;
           item.phase = '';
           errCount++;
+          prevOutcome = { transientError: cls.transient, retried: itemRetried };
           // circuit breaker: erro sistêmico repetido pausa o lote
           if (api.circuitStep) {
             circuit = api.circuitStep(circuit, { class: cls.class, systemic: cls.systemic });
@@ -1118,7 +1270,6 @@ async function runBatch() {
               toast('Lote pausado por erros repetidos — fila preservada');
             }
           }
-          break;
         }
       }
       currentItem = null;
@@ -1146,6 +1297,7 @@ async function runBatch() {
     renderQueue();
     persistQueueSoon();
     notifyQueueState();
+    scheduleTitleFetch();
   }
 
   if (doneCount || errCount || cancelCount) {
@@ -1191,6 +1343,7 @@ $('btnDownload').onclick = async () => {
   }
   if (!(await ensureOutputFolder())) return;
   setDownloadingUi(true);
+  await settleTitleFetch();
   $('progressBox').classList.remove('hidden');
   setBarFill($('barDl'), 0, true);
   $('barDl').parentElement.classList.remove('converting');
@@ -1199,6 +1352,7 @@ $('btnDownload').onclick = async () => {
   $('speedLabel').textContent = '— · ETA —';
   setStatusChip('analisando');
   try {
+    if (cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
     // sem análise válida p/ ESTE link, analisa antes: nome certo, gate
     // live/playlist e estimativa p/ checar espaço (nada de "—.mp4")
     if (!state.info || state.infoUrl !== url) {
@@ -1263,12 +1417,16 @@ $('btnDownload').onclick = async () => {
         b.onclick = async () => {
           b.disabled = true;
           b.textContent = 'Atualizando…';
+          manualAnalyzeActive = true;
+          await settleTitleFetch();
           try {
             await window.zypa.updateYtdlp();
             toast('yt-dlp atualizado ✓ Tente de novo');
           } catch (ue) {
             toast('Falha ao atualizar: ' + (ue.message || ue));
           }
+          manualAnalyzeActive = false;
+          scheduleTitleFetch();
           b.disabled = false;
           b.textContent = 'Atualizar yt-dlp agora';
         };
@@ -1288,6 +1446,7 @@ $('btnDownload').onclick = async () => {
     }
   }
   setDownloadingUi(false);
+  scheduleTitleFetch();
 };
 $('btnCancel').onclick = async () => {
   cancelCurrent = true;

@@ -167,15 +167,144 @@
       suggestUpdate: SUGGEST_UPDATE.has(cls)
     };
   }
-  /** Backoff do retry automático: 429/antibot esperam mais. attempt 1,2… */
-  function retryDelayMs(cls, attempt) {
+  /**
+   * Backoff do retry automático: 429/antibot/403 esperam bem mais (é o
+   * YouTube pedindo calma — insistir rápido piora o bloqueio).
+   * Jitter de até +25% dessincroniza tentativas; `rand` injetável p/ teste.
+   * attempt 1,2… (tentativa que acabou de falhar).
+   */
+  function retryDelayMs(cls, attempt, rand) {
     const slow = cls === 'http429' || cls === 'antibot' || cls === 'http403';
     const base = slow ? [20000, 45000] : [5000, 15000];
-    return base[Math.min(Math.max(attempt, 1), base.length) - 1];
+    const ms = base[Math.min(Math.max(attempt, 1), base.length) - 1];
+    const r = typeof rand === 'function' ? rand() : Math.random();
+    return Math.round(ms * (1 + Math.max(0, Math.min(1, r)) * 0.25));
   }
   const MAX_AUTO_RETRIES = 2;
   const CIRCUIT_LIMIT = 3;
   const ITEM_PAUSE_MS = 1500;
+  /**
+   * Pausa entre itens da fila conforme o desfecho do anterior: sucesso
+   * limpo mantém o ritmo; item que só passou com retry ou terminou em
+   * erro transitório pede respiro maior antes do próximo (antibot/429
+   * não se resolve martelando o item seguinte 1,5s depois).
+   */
+  function itemPauseMs(prev, rand) {
+    const r = typeof rand === 'function' ? rand() : Math.random();
+    const jitter = Math.round(Math.max(0, Math.min(1, r)) * 1000);
+    if (prev && prev.transientError) return 8000 + jitter;
+    if (prev && prev.retried) return 4000 + jitter;
+    return ITEM_PAUSE_MS;
+  }
+  /** Decisão pura de retry: o renderer e o teste usam a mesma regra. */
+  function retryDecision(code, attempt, rand) {
+    const cls = classifyQueueError(code);
+    const retry = cls.transient && attempt <= MAX_AUTO_RETRIES;
+    return { ...cls, retry, delayMs: retry ? retryDelayMs(cls.class, attempt, rand) : 0 };
+  }
+  /**
+   * Executa `task(attempt)` repetindo SÓ erro transitório, com backoff.
+   * Permanente/cancelado sobe na hora. `sleep(ms)` pode resolver cedo
+   * (cancelar); `shouldStop()` é conferido depois da espera e vira
+   * CANCELED — cancelar durante o backoff nunca dispara outra tentativa.
+   */
+  async function withTransientRetry(task, opts) {
+    const o = opts || {};
+    const sleep = o.sleep || ((ms) => new Promise((res) => setTimeout(res, ms)));
+    let attempt = 0;
+    for (;;) {
+      attempt++;
+      try {
+        return await task(attempt);
+      } catch (e) {
+        const d = retryDecision(e && e.code, attempt, o.rand);
+        if (!d.retry) throw e;
+        if (o.onRetry) o.onRetry({ attempt, delayMs: d.delayMs, class: d.class, error: e });
+        await sleep(d.delayMs);
+        if (o.shouldStop && o.shouldStop()) {
+          throw { code: 'CANCELED', message: 'Cancelado.' };
+        }
+      }
+    }
+  }
+
+  // ---------- título/nome antes de baixar (frente H) ----------
+  /**
+   * Limpa o título vindo do yt-dlp (JSON UTF-8 via main) p/ exibição:
+   * NFC (acentos PT-BR compostos), sem controles nem U+FFFD, e repara o
+   * mojibake clássico de UTF-8 lido como Latin-1 ("AÃ§Ã£o" -> "Ação")
+   * só quando a redecodificação é válida e reduz os marcadores.
+   */
+  function cleanTitleText(raw) {
+    let s = String(raw == null ? '' : raw).normalize('NFC');
+    if (/[ÃÂ]/.test(s) && [...s].every((c) => c.codePointAt(0) <= 0xff)) {
+      try {
+        const bytes = Uint8Array.from([...s].map((c) => c.codePointAt(0)));
+        const fixed = new TextDecoder('utf-8', { fatal: true }).decode(bytes).normalize('NFC');
+        const markers = (x) => (x.match(/[ÃÂ]/g) || []).length;
+        if (markers(fixed) < markers(s)) s = fixed;
+      } catch { /* não era mojibake: mantém o original */ }
+    }
+    return s.replace(/[\u0000-\u001f\u007f\ufffd]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  /** Mesmo saneamento do nome final (espelho do extractFilename do renderer). */
+  function filenameFromTitle(title) {
+    let s = cleanTitleText(title || 'zypa-video')
+      .replace(/[<>:"/\\|?*%]/g, '').replace(/\s+/g, ' ').trim();
+    s = Array.from(s.replace(/[. ]+$/g, '')).slice(0, 80).join('').trim() || 'zypa-video';
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(s)) s = '_' + s;
+    return s;
+  }
+  /** Nome final previsto do item, com a extensão do formato escolhido. */
+  function predictedFilename(title, mode) {
+    return filenameFromTitle(title) + (mode === 'mp3' ? '.mp3' : '.mp4');
+  }
+  // Análise reaproveitável por até 30min: dentro disso, baixar NÃO analisa
+  // de novo (metade das requisições por item); fora, reanalisa (gate de
+  // live/tamanhos frescos). O download em si continua extraindo no yt-dlp.
+  const ANALYSIS_REUSE_TTL_MS = 30 * 60 * 1000;
+  function shouldReuseAnalysis(item, now) {
+    if (!item || !item.info || !item.infoAt) return false;
+    if (item.infoUrl && item.infoUrl !== item.url) return false;
+    const age = (now == null ? Date.now() : now) - item.infoAt;
+    return age >= 0 && age <= ANALYSIS_REUSE_TTL_MS;
+  }
+  // Busca de título em segundo plano: 1 por vez, espaçada, e para quando
+  // o lote/download manual começa (o main só aceita uma análise por vez).
+  const TITLE_FETCH_PAUSE_MS = 1200;
+  /** Cooldown após erro transitório na busca de nome: não queima o lote. */
+  function titleFetchCooldownMs(cls) {
+    if (cls === 'http429' || cls === 'antibot' || cls === 'http403') return 30000;
+    if (cls === 'network' || cls === 'extract') return 8000;
+    return 0;
+  }
+  /**
+   * Próximo item que precisa de nome, ou null. Só item na fila, sem
+   * título e sem busca já feita/falhada nesta sessão; item restaurado
+   * COM título não é rebuscado só p/ reaproveitar análise.
+   */
+  function nextTitleFetchItem(items, busy) {
+    if (busy) return null;
+    for (const item of items || []) {
+      if (!item || item.status !== 'queued' || item._removing) continue;
+      if (item.title) continue;
+      if (item.titleState && item.titleState !== 'pending') continue;
+      return item;
+    }
+    return null;
+  }
+  /** Rótulo do item sem título: estado claro, sem "Vídeo <id>" nem lixo. */
+  function queueHeading(item) {
+    const title = cleanTitleText(item && item.title);
+    if (title) return title;
+    if (item && item.status === 'queued') {
+      return item.titleState === 'failed'
+        ? 'Nome não carregado — tenta de novo ao baixar'
+        : 'Buscando nome…';
+    }
+    if (item && item.id) return 'Vídeo ' + item.id;
+    return (item && item.url) || '';
+  }
   /**
    * Circuit breaker (onda2-01): N itens seguidos terminando em erro
    * sistêmico da MESMA classe pausam o lote (não queima os 1000).
@@ -193,6 +322,10 @@
   return {
     isYouTubeHost, normalizeYouTubeUrl, extractVideoId, parseBatchLinks,
     isPlaylistOrChannelUrl, classifyQueueError, errorClassOf, retryDelayMs,
-    circuitStep, MAX_LINKS, MAX_AUTO_RETRIES, CIRCUIT_LIMIT, ITEM_PAUSE_MS
+    circuitStep, MAX_LINKS, MAX_AUTO_RETRIES, CIRCUIT_LIMIT, ITEM_PAUSE_MS,
+    itemPauseMs, retryDecision, withTransientRetry,
+    cleanTitleText, filenameFromTitle, predictedFilename,
+    shouldReuseAnalysis, ANALYSIS_REUSE_TTL_MS,
+    nextTitleFetchItem, titleFetchCooldownMs, TITLE_FETCH_PAUSE_MS, queueHeading
   };
 });
