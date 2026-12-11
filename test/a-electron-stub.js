@@ -20,6 +20,7 @@ function loadLib(name, stubs) {
     if (request === 'electron' && stubs.electron) return stubs.electron;
     if (request === './net-download' && stubs.netDownload) return stubs.netDownload;
     if (request === './update-pubkey' && stubs.updatePubkey) return stubs.updatePubkey;
+    if (request === './runner' && stubs.runner) return stubs.runner;
     return original.apply(this, arguments);
   };
   try {

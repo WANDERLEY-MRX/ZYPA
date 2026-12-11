@@ -23,20 +23,10 @@ function fakeExe(file, versionLine, { broken = false } = {}) {
     fs.writeFileSync(file, 'x'.repeat(110 * 1024));
     return file;
   }
-  if (process.platform !== 'win32') {
-    const pad = '#'.repeat(110 * 1024);
-    fs.writeFileSync(file, `#!/bin/sh\necho "${versionLine}"\n#${pad}\n`);
-    fs.chmodSync(file, 0o755);
-    return file;
-  }
-  // Windows: executável real que imprime e sai 0 com qualquer argumento
-  // (hostname.exe ignora args; node.exe rejeita -version do ffmpeg).
-  // Script #!/bin/sh não executa como .exe e quebrava o CI.
-  fs.copyFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'hostname.exe'), file);
-  // hostname.exe tem ~20KB < mínimo de 100KB do probe: overlay de zeros no
-  // fim do PE (Windows ignora) só p/ passar do tamanho mínimo.
-  const size = fs.statSync(file).size;
-  if (size < 110 * 1024) fs.appendFileSync(file, Buffer.alloc(110 * 1024 - size));
+  // Execução é mockada via runner injetado (setup): nenhum exe real roda,
+  // então o arquivo é só conteúdo >100KB com a versão na 1ª linha — igual
+  // no Linux e no Windows (hostname/node rejeitavam os args do probe).
+  fs.writeFileSync(file, versionLine + '\n' + '#'.repeat(110 * 1024));
   fs.chmodSync(file, 0o755);
   return file;
 }
@@ -65,11 +55,22 @@ function setup({ portable = false } = {}) {
     },
     sha256File: async (file) => sha256(file)
   };
+  const runner = {
+    // Probe mockado: arquivo 'broken' (só 'x') falha; senão imprime a 1ª
+    // linha do arquivo como versão e sai 0, como yt-dlp/ffmpeg fariam.
+    async runCapture(file) {
+      const head = fs.readFileSync(file, 'utf8').slice(0, 200);
+      if (/^x+$/.test(head.trim())) return { code: 1, out: '', err: 'broken' };
+      return { code: 0, out: head.split('\n')[0] + '\n', err: '' };
+    },
+    systemExe: (name) => name
+  };
   const binaries = loadLib('binaries.js', {
     electron: {
       app: { isPackaged: true, getPath: () => userData }
     },
-    netDownload: net
+    netDownload: net,
+    runner
   });
   return { root, bundled, userData, writable: path.join(userData, 'bin'), net, binaries };
 }
