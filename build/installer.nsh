@@ -10,6 +10,11 @@
 ; Arte: build/installerSidebar.bmp, build/uninstallerSidebar.bmp (164x314) e
 ; build/installerHeader.bmp (150x57), gerados por scripts/make-installer-art.js.
 ; BMP é exceção declarada à regra WebP: o MUI2 só aceita BMP nessas imagens.
+; Contraste: os textos das paginas MUI2 usam o padrao do Windows (preto
+; sobre branco/cinza claro do dialogo, 21:1 / ~18.4:1) sem override de
+; MUI_TEXTCOLOR/MUI_BGCOLOR, para nao quebrar tema do sistema/alto
+; contraste; a arte navy/branco tem razoes calculadas em
+; scripts/make-installer-art.js. Prova visual final so no Windows.
 ; Textos em PT-BR (language 1046 no package.json); o makensis roda com
 ; -INPUTCHARSET UTF8, então os acentos deste arquivo são seguros.
 

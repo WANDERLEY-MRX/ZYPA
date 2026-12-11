@@ -11,7 +11,7 @@ const { manifestPayload, verifyManifestSignature, assertValidManifest } = requir
 // Teto de validade: manifesto assinado vale no máximo ~13 meses. Sem
 // expiresAt, vencido ou com validade absurda, o assinador RECUSA assinar
 // (o app ainda aceita manifesto legado sem validade; nenhum novo nasce assim).
-const MAX_TTL_MS = 400 * 24 * 60 * 60 * 1000;
+const MAX_TTL_MS = 366 * 24 * 60 * 60 * 1000;
 
 function loadPrivateKey() {
   const fromEnv = process.env.ZYPA_UPDATE_PRIVATE_KEY;
@@ -38,7 +38,7 @@ function assertSignable(manifest, { expectedVersion, now = Date.now() } = {}) {
   const exp = Date.parse(manifest.expiresAt);
   if (!Number.isFinite(exp)) throw new Error('expiresAt inválido no manifesto.');
   if (exp <= now) throw new Error('Manifesto já vencido: gere de novo com make:manifest.');
-  if (exp - now > MAX_TTL_MS) throw new Error('expiresAt longe demais (teto de 400 dias).');
+  if (exp - now > MAX_TTL_MS) throw new Error('expiresAt longe demais (teto de 366 dias).');
   if (manifest.portable != null) {
     const expectedPortable = 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v' +
       manifest.version + '/ZYPA-Portable-' + manifest.version + '.exe';

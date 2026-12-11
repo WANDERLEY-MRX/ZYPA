@@ -94,6 +94,10 @@ test('f-03: portátil com embutido corrompido usa gravável verificado por hash'
     fakeExe(path.join(ctx.bundled, 'yt-dlp.exe'), '', { broken: true });
     const repaired = fakeExe(path.join(ctx.writable, 'yt-dlp.exe'), '2026.12.06');
     record(ctx, 'yt-dlp.exe', repaired, '2026.12.06');
+    // R2: reparo portátil só executa com hash = pin do manifesto embutido.
+    fs.writeFileSync(path.join(ctx.bundled, 'manifest.json'), JSON.stringify({
+      ytdlp: { version: '2026.12.06', url: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe', sha256: sha256(repaired) }
+    }));
     const r = await ctx.binaries.resolveExeVerified('yt-dlp.exe');
     assert.equal(r.path, repaired);
     assert.equal(r.source, 'atualizado');

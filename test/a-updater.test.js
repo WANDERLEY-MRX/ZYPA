@@ -103,7 +103,9 @@ test('f-10: portátil baixa o Portable ao lado do exe, não o Setup', async () =
       'ao lado do exe: compartilha a mesma ZYPA-Dados');
     assert.equal(path.basename(result.path), 'ZYPA-Portable-1.7.0.exe');
     assert.match(ctx.net.downloads[0], /ZYPA-Portable-1\.7\.0\.exe$/);
-    assert.deepEqual(ctx.opened, [result.path]);
+    // R3: portátil abre após esta instância sair (spawn atrasado), não via
+    // shell.openPath imediato — lock single-instance não mata a nova.
+    assert.deepEqual(ctx.opened, []);
   } finally { cleanup(ctx); }
 });
 

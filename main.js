@@ -19,7 +19,7 @@ if (process.env.PORTABLE_EXECUTABLE_DIR) {
     const base = process.env.PORTABLE_EXECUTABLE_DIR;
     // 🔒 Só pasta local absoluta; ZYPA-Dados como junction/symlink é recusado
     // (pasta plantada não redireciona settings/bin/logs para outro lugar).
-    if (!path.isAbsolute(base) || /^\\\\/.test(base)) throw new Error('portable dir inválido');
+    if (!path.isAbsolute(base) || /^[\\/]{2}/.test(base)) throw new Error('portable dir inválido');
     const portable = path.join(base, 'ZYPA-Dados');
     if (fs.existsSync(portable) && fs.lstatSync(portable).isSymbolicLink()) {
       throw new Error('ZYPA-Dados é link');

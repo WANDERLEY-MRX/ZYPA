@@ -14,7 +14,11 @@ const path = require('path');
 
 const NAVY_DEEP = '#000C20';
 const NAVY = '#0A1F44';
-const NAVY_ACCENT = '#2456A6';
+// Contraste (WCAG 2.2 AA): branco sobre NAVY 16.25:1, MUTED sobre NAVY
+// 9.44:1 (pior ponto do gradiente). NAVY_ACCENT era #2456A6 (2.29:1 sobre
+// NAVY, abaixo dos 3:1 de componente); #3570C9 da 3.34:1 sobre NAVY e
+// 4.31:1 sobre preto, mantendo o azul-marinho da identidade.
+const NAVY_ACCENT = '#3570C9';
 const WHITE = '#FFFFFF';
 const MUTED = '#B9C6DE';
 
