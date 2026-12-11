@@ -160,25 +160,66 @@ function applyModeUi() {
   const isMp3 = state.mode === 'mp3';
   syncPressed('#modeSeg button', 'mode', state.mode);
   $('extLabel').textContent = isMp3 ? '.mp3' : '.mp4';
+  // Um formato, um campo: MP3 mostra só kbps, MP4 só resolução.
   $('mp3Field').classList.toggle('hidden', !isMp3);
-  $('qHint').textContent = isMp3 ? 'selecione a taxa do MP3 abaixo' : 'vídeo + áudio fundidos';
-  document.querySelectorAll('#quals button').forEach((q) => { q.disabled = isMp3; });
+  $('mp4Field').classList.toggle('hidden', isMp3);
+  $('mp3Field').setAttribute('aria-hidden', isMp3 ? 'false' : 'true');
+  $('mp4Field').setAttribute('aria-hidden', isMp3 ? 'true' : 'false');
   updateEstimate();
 }
+// Menor qualidade (360p / 64 kbps) pede confirmação uma vez por escolha;
+// a melhor qualidade nunca pede. Trocar aplica 720p / 192 kbps.
+let lowQualityResolve = null;
+function confirmLowestQuality(mode) {
+  const api = batchApi();
+  const isMp3 = mode === 'mp3';
+  $('lowQualityText').textContent = isMp3
+    ? '64 kbps é a menor qualidade: o áudio fica bem pior, abafado. Quer usar mesmo assim ou trocar para 192 kbps (recomendado)?'
+    : '360p é a menor qualidade: a imagem fica bem pior, borrada em tela grande. Quer usar mesmo assim ou trocar para 720p?';
+  const dlg = $('lowQualityDialog');
+  return new Promise((resolve) => {
+    lowQualityResolve = resolve;
+    if (dlg && typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+      $('btnLowQualityBetter').focus();
+    } else {
+      resolve(true); // sem dialog nativo, não trava o fluxo
+    }
+  });
+}
+function closeLowQuality(keepLowest) {
+  const dlg = $('lowQualityDialog');
+  if (dlg && dlg.open) dlg.close();
+  if (lowQualityResolve) { const r = lowQualityResolve; lowQualityResolve = null; r(keepLowest); }
+}
+$('btnLowQualityKeep').onclick = () => closeLowQuality(true);
+$('btnLowQualityBetter').onclick = () => closeLowQuality(false);
+$('lowQualityDialog').addEventListener('cancel', () => closeLowQuality(true));
 document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.onclick = () => { state.mode = b.dataset.mode; applyModeUi(); persistSettingsSoon(); renderQueue(); };
 });
 document.querySelectorAll('#quals button').forEach((b) => {
-  b.onclick = () => {
-    state.quality = b.dataset.q;
+  b.onclick = async () => {
+    if (b.disabled) return;
+    let q = b.dataset.q;
+    const api = batchApi();
+    if (api.isLowestQuality && api.isLowestQuality('mp4', q) && state.quality !== q) {
+      if (!(await confirmLowestQuality('mp4'))) q = api.betterQuality('mp4');
+    }
+    state.quality = q;
     syncPressed('#quals button', 'q', state.quality);
     updateEstimate();
     persistSettingsSoon();
   };
 });
 document.querySelectorAll('#mp3quals button').forEach((b) => {
-  b.onclick = () => {
-    state.audioQuality = b.dataset.mq;
+  b.onclick = async () => {
+    let q = b.dataset.mq;
+    const api = batchApi();
+    if (api.isLowestQuality && api.isLowestQuality('mp3', q) && state.audioQuality !== q) {
+      if (!(await confirmLowestQuality('mp3'))) q = api.betterQuality('mp3');
+    }
+    state.audioQuality = q;
     syncPressed('#mp3quals button', 'mq', state.audioQuality);
     updateEstimate();
     persistSettingsSoon();
@@ -211,10 +252,20 @@ $('btnOpenFolder').onclick = async () => {
   if (!$('folder').value) return toast('Escolha uma pasta primeiro');
   await openFolderVisible();
 };
+let pasteBusy = false;
 $('btnPaste').onclick = async () => {
+  if (pasteBusy) return;
+  pasteBusy = true;
+  $('btnPaste').disabled = true;
   try {
     const clip = await window.zypa.readClipboard();
-    const text = String((clip && clip.text) || '');
+    const raw = clip && typeof clip === 'object' ? clip.text : clip;
+    const api = batchApi();
+    const text = api.sanitizeClipboardText ? api.sanitizeClipboardText(raw) : (typeof raw === 'string' ? raw.trim() : '');
+    if (!text) {
+      toast('A área de transferência não contém um link válido — nada foi colado');
+      return;
+    }
     if (clip && clip.truncated) {
       toast('A área de transferência era grande demais e foi cortada — confira se todos os links entraram');
     }
@@ -222,16 +273,19 @@ $('btnPaste').onclick = async () => {
     if (parsed.links.length > 1) {
       const stats = addLinksToQueue(parsed);
       reportQueueStats(stats, parsed, parsed.links.length);
-      $('url').value = '';
+      if (stats.added > 0) $('url').value = '';
       invalidatePreview();
       updateUrlHint();
+    } else if (parsed.links.length === 1) {
+      $('url').value = parsed.links[0].url;
+      invalidatePreview();
+      updateUrlHint();
+      $('url').focus();
     } else {
-      $('url').value = text.trim();
-      invalidatePreview();
-      updateUrlHint();
+      toast('A área de transferência não contém um link válido do YouTube — nada foi colado');
     }
-  }
-  catch { toast('Não foi possível colar'); }
+  } catch { toast('Não foi possível colar'); }
+  finally { pasteBusy = false; $('btnPaste').disabled = false; }
 };
 $('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); updateUrlHint(); $('url').focus(); };
 
@@ -256,12 +310,13 @@ $('btnBootRetry').onclick = () => boot();
 
 if (window.zypa && window.zypa.onInstallProgress) {
   window.zypa.onInstallProgress((p) => {
+    if (!p) return;
     const base = p.tool === 'yt-dlp' ? 10 : 35;
     const span = p.tool === 'yt-dlp' ? 25 : 65;
     const label = (p.phase === 'extraindo' || p.phase === 'pronto')
       ? 'Finalizando a preparação…'
       : 'Baixando componente faltante do GitHub (verificado)…';
-    setBoot(label, base + (p.pct / 100) * span);
+    setBoot(label, base + ((Number(p.pct) || 0) / 100) * span);
   });
 }
 
@@ -331,6 +386,10 @@ $('url').addEventListener('input', invalidatePreview);
 
 async function analyzeCurrent(url) {
   const info = await window.zypa.analyzeUrl(url);
+  if (!info || typeof info !== 'object') throw new Error('Não foi possível ler o vídeo.');
+  if (!Array.isArray(info.qualities)) info.qualities = [];
+  if (typeof info.title !== 'string') info.title = 'Sem título';
+  if (typeof info.channel !== 'string') info.channel = '';
   if (window.ZypaBatch && window.ZypaBatch.cleanTitleText) {
     info.title = window.ZypaBatch.cleanTitleText(info.title) || 'Sem título';
   }
@@ -413,54 +472,61 @@ function updateUrlHint() {
 }
 $('url').addEventListener('input', updateUrlHint);
 
+let analyzeBusy = false;
 $('btnAnalyze').onclick = async () => {
+  if (analyzeBusy) return;
   const url = $('url').value.trim();
   if (!url) return toast('Cole um link primeiro');
   const parsedMany = parseBatchLinks(url);
   if (parsedMany.links.length > 1) {
     const stats = addLinksToQueue(parsedMany);
     reportQueueStats(stats, parsedMany, parsedMany.links.length);
-    $('url').value = '';
+    if (stats.added > 0) $('url').value = '';
     invalidatePreview();
     updateUrlHint();
     return;
   }
   // análise manual tem prioridade: a busca de nome em 2º plano para e a
   // que já estiver voando termina antes (main aceita uma análise por vez)
+  analyzeBusy = true;
   manualAnalyzeActive = true;
-  await settleTitleFetch();
   $('btnAnalyze').disabled = true;
   $('btnAnalyze').textContent = '⏳ Analisando…';
-  $('analyzeError').classList.add('hidden');
-  $('preview').classList.add('hidden');
   try {
+    await settleTitleFetch();
+    $('analyzeError').classList.add('hidden');
+    $('preview').classList.add('hidden');
     await analyzeCurrent(url);
     toast('Vídeo encontrado ✓');
   } catch (e) {
     $('analyzeError').textContent = (e && e.message) || 'Não foi possível ler o vídeo.';
     $('analyzeError').classList.remove('hidden');
+  } finally {
+    analyzeBusy = false;
+    $('btnAnalyze').disabled = false;
+    $('btnAnalyze').textContent = 'Analisar';
+    manualAnalyzeActive = false;
+    scheduleTitleFetch();
   }
-  $('btnAnalyze').disabled = false;
-  $('btnAnalyze').textContent = 'Analisar';
-  manualAnalyzeActive = false;
-  scheduleTitleFetch();
 };
 $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAnalyze').click(); });
 
 // ---------- DOWNLOAD ----------
 if (window.zypa && window.zypa.onDownloadProgress) {
   window.zypa.onDownloadProgress((p) => {
+    if (!p) return;
+    const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
     $('progressBox').classList.remove('hidden');
     const bar = $('barDl').parentElement;
     setBarIndeterminate(bar, false);
-    setBarFill($('barDl'), p.pct);
-    bar.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, p.pct))));
+    setBarFill($('barDl'), pct);
+    bar.setAttribute('aria-valuenow', String(Math.floor(pct)));
     bar.classList.toggle('converting', p.status === 'convertendo');
-    $('pctLabel').textContent = Math.floor(p.pct) + '%';
+    $('pctLabel').textContent = Math.floor(pct) + '%';
     $('speedLabel').textContent = `${p.speed || '—'} · ETA ${p.eta || '—'}`;
     setStatusChip(p.status || 'baixando');
     if (currentItem && currentItem.status === 'working') {
-      currentItem.pct = Math.min(100, p.pct || 0);
+      currentItem.pct = pct;
       currentItem.speed = p.speed || '—';
       currentItem.eta = p.eta || '—';
       currentItem.converting = p.status === 'convertendo';
@@ -685,6 +751,9 @@ function scheduleTitleFetch() {
         }
         await sleepUnlessBusy(api.TITLE_FETCH_PAUSE_MS || 1200);
       }
+    } catch {
+      // item preso em 'loading' volta p/ pendente (nunca "Buscando nome…" eterno)
+      queue.forEach((q) => { if (q.titleState === 'loading') q.titleState = 'pending'; });
     } finally {
       titleFetchPromise = null;
     }
@@ -824,13 +893,13 @@ function fillQueueTools(item, tools) {
   }
   if (item.status === 'error' || item.status === 'canceled') {
     mk('↻ Tentar', 'Tentar este item de novo', () => {
-      if (queueRunning) return;
+      if (queueRunning || state.downloading) return;
       item.status = 'queued'; item.error = ''; item.errorCode = '';
       if (!item.title) item.titleState = 'pending';
       item.pct = 0; item.attempts = 0; item.showDetails = false;
       renderQueue(); persistQueueSoon();
       runBatch();
-    }, queueRunning);
+    }, queueRunning || state.downloading);
   }
   if (item.status !== 'working') {
     mk('✕', 'Remover da fila', () => {
@@ -861,10 +930,17 @@ function renderQueue() {
   $('queueTitle').textContent = `Fila de downloads (${queue.length})`;
 
   const btnAll = $('btnBatchDownload');
-  btnAll.classList.toggle('hidden', queueRunning || counts.queued === 0);
+  btnAll.classList.toggle('hidden', queueRunning || state.downloading || counts.queued === 0);
   btnAll.textContent = counts.queued > 1 ? `Baixar todos (${counts.queued})` : 'Baixar vídeo';
   $('btnBatchCancelAll').classList.toggle('hidden', !queueRunning);
   $('btnQueueClear').disabled = queueRunning;
+  // Vários arquivos: escolhe o NOME DA PASTA (não nome de arquivo).
+  const isBatch = counts.queued + counts.working >= 2;
+  $('batchFolderField').classList.toggle('hidden', !isBatch);
+  $('filenameField').classList.toggle('hidden', isBatch);
+  if (isBatch && !$('batchFolderName').value) {
+    $('batchFolderName').value = 'ZYPA lote'; // curto, criado pelo app; editável
+  }
 
   // render incremental (onda-06): reutiliza nós por uid, só atualiza texto
   const list = $('queueList');
@@ -920,7 +996,7 @@ function renderQueue() {
       r.chip.classList.add('chip-pop');
     }
     li._chipKind = chipKind;
-    const toolSig = [item.status, item.showDetails ? 1 : 0, queueRunning ? 1 : 0, item.errorCode || ''].join('|');
+    const toolSig = [item.status, item.showDetails ? 1 : 0, queueRunning ? 1 : 0, state.downloading ? 1 : 0, item.errorCode || ''].join('|');
     if (li._toolSig !== toolSig) {
       li._toolSig = toolSig;
       fillQueueTools(item, r.tools);
@@ -979,10 +1055,12 @@ $('btnBatchAdd').onclick = () => {
   const parsed = parseBatchLinks($('batchText').value);
   const stats = addLinksToQueue(parsed);
   reportQueueStats(stats, null);
-  $('batchText').value = '';
-  $('batchCount').textContent = '';
-  $('btnBatchAdd').disabled = true;
-  setBatchPanel(false);
+  if (stats.added > 0) {
+    $('batchText').value = '';
+    $('batchCount').textContent = '';
+    $('btnBatchAdd').disabled = true;
+    setBatchPanel(false);
+  } // added=0: mantem a lista colada e o painel aberto p/ corrigir
 };
 $('btnAddCurrent').onclick = () => {
   const raw = $('url').value.trim();
@@ -994,7 +1072,7 @@ $('btnAddCurrent').onclick = () => {
     ? { title: state.info.title, info: state.info } : '';
   const stats = addLinksToQueue(parsed, preset);
   reportQueueStats(stats, null, parsed.links.length > 1 ? parsed.links.length : 0);
-  $('url').value = '';
+  if (stats.added > 0) $('url').value = '';
   invalidatePreview();
   updateUrlHint();
   $('url').focus();
@@ -1007,7 +1085,7 @@ $('url').addEventListener('paste', (e) => {
     e.preventDefault();
     const stats = addLinksToQueue(parsed);
     reportQueueStats(stats, null, parsed.links.length);
-    $('url').value = '';
+    if (stats.added > 0) $('url').value = '';
     invalidatePreview();
     updateUrlHint();
   }
@@ -1093,8 +1171,14 @@ function sleepCancelable(ms) {
   });
 }
 
+let batchStarting = false;
 async function runBatch() {
-  if (queueRunning) return;
+  if (queueRunning || batchStarting || state.downloading) return;
+  batchStarting = true;
+  try { await runBatchInner(); }
+  finally { batchStarting = false; }
+}
+async function runBatchInner() {
   if (!state.depsReady) {
     showError('Aguarde a preparação inicial terminar.');
     $('dlError').classList.remove('hidden');
@@ -1103,12 +1187,29 @@ async function runBatch() {
   const targets = queue.filter((q) => q.status === 'queued');
   if (!targets.length) return;
   if (!(await ensureOutputFolder())) return;
+  // Vários arquivos: cria a pasta do lote e TODOS caem nela.
+  let batchFolder = '';
+  if (targets.length > 1 && window.zypa.createBatchFolder) {
+    try {
+      const created = await window.zypa.createBatchFolder($('batchFolderName').value);
+      if (created && typeof created.folder === 'string' && created.folder) {
+        batchFolder = created.folder;
+        toast(created.renamed
+          ? `Já existia pasta com esse nome — criei "${created.name}" para este lote, sem misturar`
+          : `Pasta do lote criada: ${created.name}`);
+      }
+    } catch (e) {
+      showError((e && e.message) || 'Não foi possível criar a pasta do lote.');
+      $('dlError').classList.remove('hidden');
+      return;
+    }
+  }
 
   queueRunning = true;
   cancelAll = false;
   cancelCurrent = false;
   const opts = snapshotOpts();               // formato/qualidade congelados
-  const folderSnapshot = $('folder').value;  // pasta congelada (F-09)
+  const folderSnapshot = batchFolder || $('folder').value;  // pasta congelada (F-09/lote)
   const api = batchApi();
   const maxRetries = api.MAX_AUTO_RETRIES != null ? api.MAX_AUTO_RETRIES : 2;
   const usedNames = new Set();
@@ -1144,6 +1245,13 @@ async function runBatch() {
       if (!firstItem) {
         cancelCurrent = false;
         await sleepCancelable(api.itemPauseMs ? api.itemPauseMs(prevOutcome) : (api.ITEM_PAUSE_MS || 1500));
+        // "Cancelar atual" na pausa vale p/ o próximo item: pula ele.
+        if (cancelCurrent && !cancelAll) {
+          item.status = 'canceled'; item.phase = ''; cancelCount++;
+          cancelCurrent = false;
+          renderQueue(); persistQueueSoon();
+          continue;
+        }
       }
       firstItem = false;
       if (cancelAll) break;
@@ -1300,6 +1408,10 @@ async function runBatch() {
     scheduleTitleFetch();
   }
 
+  const stillQueued = queue.filter((q) => q.status === 'queued').length;
+  if (stillQueued > 0 && !pausedByCircuit && !cancelAll) {
+    toast(`${stillQueued} item(ns) novo(s) aguardando na fila — toque em "Baixar todos" para baixar`);
+  }
   if (doneCount || errCount || cancelCount) {
     const bits = [`${doneCount} baixado(s)`];
     if (retriedCount) bits.push(`${retriedCount} nova(s) tentativa(s) automática(s)`);
@@ -1325,7 +1437,14 @@ async function runBatch() {
   }
 }
 
+let downloadStartingUi = false;
 $('btnDownload').onclick = async () => {
+  if (downloadStartingUi || state.downloading) return;
+  downloadStartingUi = true;
+  try { await downloadCurrent(); }
+  finally { downloadStartingUi = false; }
+};
+async function downloadCurrent() {
   cancelCurrent = false;
   $('dlError').classList.add('hidden');
   $('dlSuccess').classList.add('hidden');
@@ -1358,6 +1477,7 @@ $('btnDownload').onclick = async () => {
     if (!state.info || state.infoUrl !== url) {
       await analyzeCurrent(url);
     }
+    if (cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
     const est = currentEstimate();
     if (est.bytes > 3.8 * 1073741824) {
       toast('Arquivo maior que ~3,8 GB: se o destino for pen drive FAT32, ele não aceita — use NTFS/exFAT ou qualidade menor');
@@ -1522,24 +1642,26 @@ if (window.zypa && window.zypa.onUpdate) {
 }
 if (window.zypa && window.zypa.onUpdateProgress) {
   window.zypa.onUpdateProgress((p) => {
+    if (!p) return;
+    const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
     $('updProgWrap').classList.remove('hidden');
-    setBarFill($('updProg'), p.pct);
-    $('updProgWrap').setAttribute('aria-valuenow', String(Math.floor(Math.min(100, p.pct))));
-    $('btnUpdateAction').textContent = `Baixando ${p.pct}%`;
+    setBarFill($('updProg'), pct);
+    $('updProgWrap').setAttribute('aria-valuenow', String(Math.floor(pct)));
+    $('btnUpdateAction').textContent = `Baixando ${Math.floor(pct)}%`;
   });
 }
 $('btnCheckUpdate').onclick = async () => {
   toast('Verificando atualizações…');
   try {
     const r = await window.zypa.checkForUpdates();
-    if (r.status === 'available') {
+    if (r && r.status === 'available' && typeof r.version === 'string') {
       showAvailable(r.version, r.notes, r.size);
-    } else if (r.status === 'latest') {
-      toast(`ZYPA atualizado ✓ (v${r.version})`);
-    } else if (r.status === 'disabled') {
+    } else if (r && r.status === 'latest') {
+      toast(`ZYPA atualizado ✓ (v${typeof r.version === 'string' ? r.version : '—'})`);
+    } else if (r && r.status === 'disabled') {
       toast('Canal de atualização não configurado.');
     } else {
-      toast(r.message || 'Não foi possível verificar agora.');
+      toast((r && r.message) || 'Não foi possível verificar agora.');
     }
   } catch {
     toast('Não foi possível verificar agora.');
@@ -1550,10 +1672,11 @@ $('btnCheckUpdate').onclick = async () => {
 async function loadSettings() {
   try {
     const s = await window.zypa.getSettings();
-    if (s.outputDir) $('folder').value = s.outputDir;
-    state.mode = s.mode || 'mp4';
-    state.quality = s.quality || 'best';
-    state.audioQuality = s.audioQuality || '320K';
+    if (!s || typeof s !== 'object') return;
+    if (typeof s.outputDir === 'string' && s.outputDir) $('folder').value = s.outputDir;
+    state.mode = s.mode === 'mp3' ? 'mp3' : 'mp4';
+    state.quality = ['best', '1080', '720', '480', '360'].includes(s.quality) ? s.quality : 'best';
+    state.audioQuality = ['320K', '256K', '192K', '128K', '96K', '64K'].includes(s.audioQuality) ? s.audioQuality : '320K';
     syncPressed('#quals button', 'q', state.quality);
     syncPressed('#mp3quals button', 'mq', state.audioQuality);
     applyModeUi();
@@ -1563,7 +1686,7 @@ async function loadSettings() {
 (async () => {
   try {
     const info = await window.zypa.getAppInfo();
-    $('verLabel').textContent = 'v' + info.version;
+    $('verLabel').textContent = 'v' + (info && typeof info.version === 'string' ? info.version : '—');
     state.updateConfigured = !!info.updateConfigured;
     if (!state.updateConfigured) $('btnCheckUpdate').classList.add('hidden');
   } catch {}

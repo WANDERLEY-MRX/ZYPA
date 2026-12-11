@@ -95,7 +95,7 @@
         <span class="muted small" id="batchCount" aria-live="polite"></span>
         <span class="batch-btns">
           <button class="btn ghost" id="btnBatchCancel" type="button">Cancelar</button>
-          <button class="btn primary" id="btnBatchAdd" type="button">Adicionar à fila</button>
+          <button class="btn primary" id="btnBatchAdd" type="button" disabled>Adicionar à fila</button>
         </span>
       </div>
     </div>
@@ -138,7 +138,7 @@
       <button type="button" data-mode="mp3" aria-pressed="false">♪ Áudio MP3</button>
     </div>
 
-    <div class="grid2">
+    <div class="grid2" id="mp4Field">
       <div class="field full">
         <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio fundidos</span></label>
         <div class="quals" id="quals" role="group" aria-label="Qualidade do vídeo">
@@ -170,7 +170,14 @@
     </div>
 
     <div class="grid2">
-      <div class="field">
+      <div class="field hidden" id="batchFolderField">
+        <label for="batchFolderName">Nome da pasta do lote</label>
+        <div class="name-row">
+          <input id="batchFolderName" placeholder="ZYPA lote" spellcheck="false" maxlength="60" aria-describedby="batchFolderHint" />
+        </div>
+        <span class="hint" id="batchFolderHint">Vários arquivos: todos caem nessa pasta nova, dentro de onde salvar.</span>
+      </div>
+      <div class="field" id="filenameField">
         <label for="filename">Nome do arquivo</label>
         <div class="name-row">
           <input id="filename" placeholder="meu-video" spellcheck="false" />
@@ -210,6 +217,16 @@
     <span class="muted small">yt-dlp + ffmpeg · sem servidor próprio</span>
   </footer>
 </main>
+
+
+<dialog id="lowQualityDialog" aria-labelledby="lowQualityTitle" aria-describedby="lowQualityText">
+  <h3 id="lowQualityTitle">Qualidade mínima?</h3>
+  <p id="lowQualityText"></p>
+  <div class="dialog-btns">
+    <button type="button" class="btn ghost" id="btnLowQualityKeep">Usar a mínima mesmo assim</button>
+    <button type="button" class="btn primary" id="btnLowQualityBetter">Trocar para uma melhor</button>
+  </div>
+</dialog>
 
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 

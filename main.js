@@ -41,6 +41,7 @@ const ytdlp = require('./lib/ytdlp');
 const updater = require('./lib/updater');
 const { spawnManaged, killTree, killAllChildren } = require('./lib/runner');
 const { createLogger } = require('./lib/logger');
+const batchFolderLib = require('./lib/batch-folder');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
 const APP_SCHEME = 'zypa';
@@ -144,8 +145,11 @@ let analyzeProcess = null;    // análise cancelável de verdade (F-01)
 let pendingCancel = false;    // cancelar clicado antes do processo nascer
 let pendingCancelAt = 0;
 const knownOutputDirs = new Set(); // pastas já escolhidas no diálogo (snapshot do lote)
+const dirKey = (d) => { const r = path.resolve(d); return process.platform === 'win32' ? r.toLowerCase() : r; };
+const rememberOutputDir = (d) => { try { knownOutputDirs.add(dirKey(d)); } catch {} };
 let queueBusy = { running: false, pending: 0 }; // renderer avisa (onda-02)
 let closeConfirmed = false;
+let closeDialogOpen = false;
 let rendererReloads = [];
 
 const DOWNLOAD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -196,10 +200,15 @@ function validSettings() {
   try {
     s.outputDir = security.normalizeOutputDir(s.outputDir, fs);
   } catch {
-    s.outputDir = app.getPath('downloads');
+    // Pasta temporariamente indisponível (HD externo fora etc.): NÃO
+    // apaga a preferência — mantém a configurada; quem for usar valida
+    // e avisa. Só cai p/ Downloads se nem caminho absoluto for.
+    if (!s.outputDir || !path.isAbsolute(s.outputDir) || /^[\\/]{2}/.test(s.outputDir)) {
+      s.outputDir = app.getPath('downloads');
+    }
   }
   settings = s;
-  try { knownOutputDirs.add(path.resolve(s.outputDir)); } catch {}
+  rememberOutputDir(s.outputDir);
   return s;
 }
 
@@ -208,6 +217,8 @@ function persistSettings() {
     settings = settingsLib.saveSettings(settingsFile, settings);
   } catch (e) {
     if (logger) logger.warn('settings:', e && e.message);
+    throw new AppError('SETTINGS_WRITE',
+      'Não foi possível salvar as configurações (disco cheio ou sem permissão). Elas valem só nesta sessão.');
   }
   return settings;
 }
@@ -247,9 +258,11 @@ function createWindow() {
   // fechar no meio da fila pede confirmação (onda-02); fila fica salva
   mainWindow.on('close', (event) => {
     if (closeConfirmed || quitting) return;
-    const busy = !!(activeProcess || analyzeProcess || downloadStarting || queueBusy.running);
+    const busy = !!(activeProcess || analyzeProcess || downloadStarting || analyzeActive || binOpActive || queueBusy.running);
     if (!busy) return;
     event.preventDefault();
+    if (closeDialogOpen) return;
+    closeDialogOpen = true;
     dialog.showMessageBox(mainWindow, {
       type: 'question',
       buttons: ['Continuar baixando', 'Fechar e cancelar'],
@@ -264,7 +277,7 @@ function createWindow() {
         cancelActive();
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { closeDialogOpen = false; });
   });
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (app.isPackaged && (input.key === 'F12' || (input.control && input.shift && String(input.key).toLowerCase() === 'i'))) {
@@ -311,13 +324,21 @@ function createWindow() {
       return;
     }
     rendererReloads.push(now);
+    queueBusy = { running: false, pending: 0 }; // renderer novo reenvia o estado
     setTimeout(() => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         try { mainWindow.webContents.reload(); } catch {}
       }
     }, 500);
   });
-  mainWindow.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);
+  mainWindow.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`).catch((e) => {
+    if (logger) logger.error('loadURL', (e && e.message) || e);
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`).catch(() => {});
+      }
+    }, 800);
+  });
 }
 
 function updateWindowIcon() {
@@ -433,7 +454,7 @@ function assertVideoUrl(raw) {
   const url = security.assertYouTubeUrl(raw);
   const u = new URL(url);
   const seg = u.pathname.split('/').filter(Boolean);
-  const idFromPath = ['shorts', 'embed', 'live', 'v'].some((m) => {
+  const idFromPath = ['shorts', 'embed', 'live', 'v', 'clip'].some((m) => {
     const i = seg.indexOf(m);
     return i >= 0 && !!seg[i + 1];
   });
@@ -456,9 +477,9 @@ function freeBytes(folder) {
   try {
     const st = fs.statfsSync(folder);
     const free = Number(st.bavail) * Number(st.bsize);
-    return Number.isFinite(free) && free > 0 ? free : 0;
+    return Number.isFinite(free) && free >= 0 ? free : null;
   } catch {
-    return 0; // sem statfs: sem preflight, teto via --max-filesize também cai
+    return null; // desconhecido != disco cheio (0 medido rejeita na admissao)
   }
 }
 
@@ -472,23 +493,43 @@ function fmtGB(bytes) {
 async function ensureFinalExtension(file, mode, audioQuality, ffmpegDir) {
   const want = mode === 'mp3' ? '.mp3' : '.mp4';
   if (path.extname(file).toLowerCase() === want) return file;
-  const dest = file.slice(0, file.length - path.extname(file).length) + want;
-  if (fs.existsSync(dest)) return file;
+  const base = file.slice(0, file.length - path.extname(file).length);
+  // destino livre sem sobrescrever: nome.ext, nome (1).ext, ...
+  let dest = base + want;
+  for (let i = 1; fs.existsSync(dest) || (() => { try { fs.lstatSync(dest); return true; } catch { return false; } })(); i++) {
+    dest = `${base} (${i})${want}`;
+    if (i > 999) return file;
+  }
+  const tmp = dest + '.convertendo-' + process.pid + want;
   const ffmpeg = path.join(ffmpegDir, 'ffmpeg.exe');
   const kbps = String(audioQuality || '192K').replace(/K$/i, 'k');
   const args = mode === 'mp3'
-    ? ['-nostdin', '-v', 'error', '-i', file, '-vn', '-codec:a', 'libmp3lame', '-b:a', kbps, '-y', dest]
-    : ['-nostdin', '-v', 'error', '-i', file, '-c', 'copy', '-movflags', '+faststart', '-y', dest];
+    ? ['-nostdin', '-v', 'error', '-i', file, '-vn', '-codec:a', 'libmp3lame', '-b:a', kbps, '-y', tmp]
+    : ['-nostdin', '-v', 'error', '-i', file, '-c', 'copy', '-movflags', '+faststart', '-y', tmp];
+  const current = { child: null, canceled: false, timedOut: false };
   const code = await new Promise((resolve) => {
     let child;
     try { child = spawnManaged(ffmpeg, args, {}); } catch { return resolve(-1); }
-    const t = setTimeout(() => killTree(child), 30 * 60 * 1000);
-    child.on('error', () => { clearTimeout(t); resolve(-1); });
-    child.on('close', (c) => { clearTimeout(t); resolve(c); });
+    current.child = child;
+    activeProcess = current; // conversão é cancelável como o download
+    if (pendingCancel) { current.canceled = true; killTree(child); }
+    const timer = setTimeout(() => { current.timedOut = true; killTree(child); }, 30 * 60 * 1000);
+    child.on('error', () => { clearTimeout(timer); if (activeProcess === current) activeProcess = null; resolve(-1); });
+    child.on('close', (c) => { clearTimeout(timer); if (activeProcess === current) activeProcess = null; resolve(c); });
   });
+  if (current.canceled) {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw new AppError('CANCELED', 'Download cancelado.');
+  }
   let ok = false;
-  try { ok = code === 0 && fs.statSync(dest).size > 0; } catch { ok = false; }
-  if (!ok) { try { fs.rmSync(dest, { force: true }); } catch {} return file; }
+  try { ok = code === 0 && fs.statSync(tmp).size > 0; } catch { ok = false; }
+  if (!ok) { try { fs.rmSync(tmp, { force: true }); } catch {} return file; }
+  try {
+    fs.renameSync(tmp, dest); // dest estava livre; rename não sobrescreve no Windows
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    return file;
+  }
   try { fs.rmSync(file, { force: true }); } catch {}
   return dest;
 }
@@ -517,7 +558,7 @@ async function startDownload(payload) {
       audioQuality: opts.audioQuality
     });
     settings = { ...settings, ...merged };
-    persistSettings();
+    try { persistSettings(); } catch { /* download segue; settings valem na sessao */ }
     let folder = security.normalizeOutputDir(settings.outputDir, fs);
     // lote com pasta congelada (F-09): trocar a pasta no meio não divide o
     // lote — ele termina na pasta do início e a nova vale p/ o próximo.
@@ -525,7 +566,7 @@ async function startDownload(payload) {
     // arbitrário do renderer nunca vira destino.
     if (typeof opts.expectedFolder === 'string' && opts.expectedFolder &&
         path.resolve(opts.expectedFolder) !== path.resolve(folder)) {
-      if (knownOutputDirs.has(path.resolve(opts.expectedFolder))) {
+      if (knownOutputDirs.has(dirKey(opts.expectedFolder))) {
         folder = security.normalizeOutputDir(opts.expectedFolder, fs);
       } else {
         throw new AppError('FOLDER_CHANGED',
@@ -535,7 +576,8 @@ async function startDownload(payload) {
     const { ytPath, ffmpegDir } = await getDownloadPaths();
     if (pendingCancel) throw new AppError('CANCELED', 'Download cancelado.');
 
-    const ext = settings.mode === 'mp3' ? 'mp3' : 'mp4';
+    const job = { mode: settings.mode, quality: settings.quality, audioQuality: settings.audioQuality };
+    const ext = job.mode === 'mp3' ? 'mp3' : 'mp4';
     // nome: sanitiza, limpa surrogate órfão, cabe no caminho e NÃO colide
     // com arquivo existente — vira "nome (1).ext" (F-07)
     const requested = ytdlp.cleanLoneSurrogates(
@@ -554,9 +596,13 @@ async function startDownload(payload) {
     // admissão por capacidade (core-05/onda2-02): espaço livre x pico
     // estimado (MP4 funde vídeo+áudio: pico ~2,1x o final)
     const free = freeBytes(folder);
+    if (free === 0) {
+      throw new AppError('DL_DISK_SPACE',
+        'Disco cheio na pasta de destino. Libere espaço ou escolha outra pasta.');
+    }
     const estimated = Number.isFinite(Number(opts.estimatedBytes)) && Number(opts.estimatedBytes) > 0
       ? Math.min(Number(opts.estimatedBytes), 2 ** 41) : 0;
-    if (free > 0) {
+    if (free != null && free > 0) {
       const need = estimated
         ? estimated * (settings.mode === 'mp3' ? 1.3 : 2.1) + 50 * 1048576
         : 200 * 1048576;
@@ -567,13 +613,13 @@ async function startDownload(payload) {
           ' Libere espaço ou escolha outra pasta.');
       }
     }
-    const maxFilesizeBytes = free > 0 ? Math.floor(free * 0.85) : 0;
+    const maxFilesizeBytes = free != null && free > 0 ? Math.floor(free * 0.85) : 0;
 
     const buildArgs = (full) => ytdlp.buildDownloadArgs({
       url,
-      mode: settings.mode,
-      quality: settings.quality,
-      audioQuality: settings.audioQuality,
+      mode: job.mode,
+      quality: job.quality,
+      audioQuality: job.audioQuality,
       filename: safe,
       folder,
       ffmpegDir,
@@ -591,19 +637,19 @@ async function startDownload(payload) {
         throw new AppError('DOWNLOAD_NO_FILE',
           'O download terminou, mas o arquivo novo não foi encontrado/validado na pasta. Confira a pasta de destino.');
       }
-      file = await ensureFinalExtension(file, settings.mode, settings.audioQuality, ffmpegDir);
+      file = await ensureFinalExtension(file, job.mode, job.audioQuality, ffmpegDir);
       lastOutputFile = file;
       pushProgress({ pct: 100, speed: '—', eta: '—', status: 'concluído' });
       return { file, renamed, savedAs: path.basename(file) };
     };
 
-    let result = await runDownloadAttempt(buildArgs(true), ytPath, settings.mode);
+    let result = await runDownloadAttempt(buildArgs(true), ytPath, job.mode);
     if (result.code === 0) return await finish(result);
 
     const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
     if (cls.class === 'ffmpeg' || cls.class === 'format') {
       pushProgress({ pct: 50, speed: '—', eta: '—', status: cls.class === 'ffmpeg' ? 'tentando sem capa' : 'tentando formato alternativo' });
-      const second = await runDownloadAttempt(buildArgs(false), ytPath, settings.mode);
+      const second = await runDownloadAttempt(buildArgs(false), ytPath, job.mode);
       if (second.code === 0) return await finish(second);
       const cls2 = ytdlp.classifyDownloadError(second.logs.join('\n'), second.code);
       throw new AppError('DL_' + cls2.class.toUpperCase().replace(/-/g, '_'), cls2.message);
@@ -632,18 +678,19 @@ function cancelActive() {
     pendingCancel = true; // processo ainda nascendo: cancela ao nascer
     pendingCancelAt = Date.now();
     acted = true;
-  } else if (!acted) {
-    // corrida: cancelar chegou antes do start-download/analyze no main
-    pendingCancel = true;
-    pendingCancelAt = Date.now();
   }
+  // Sem operação ativa/nascendo: NÃO arma cancelamento futuro — ele
+  // cancelaria o próximo item/análise, que não era o alvo do clique.
   return acted;
 }
 
 function boot() {
   if (!singleInstanceOk) return; // lock global já pedido no topo
   app.on('second-instance', () => {
-    if (!mainWindow) return;
+    if (!mainWindow) {
+      if (app.isReady()) createWindow();
+      return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -727,9 +774,9 @@ function boot() {
     });
     if (r.canceled || !r.filePaths[0]) return null;
     const folder = security.normalizeOutputDir(r.filePaths[0], fs);
-    knownOutputDirs.add(path.resolve(folder));
+    rememberOutputDir(folder);
     settings = { ...settings, outputDir: folder };
-    persistSettings();
+    try { persistSettings(); } catch { /* pasta vale na sessao */ }
     return folder;
   });
 
@@ -790,13 +837,15 @@ function boot() {
       const r = await new Promise((resolve, reject) => {
         let out = '';
         let err = '';
+        let overflowed = false;
         let child;
         const current = { child: null, canceled: false, timedOut: false };
         try {
           child = spawnManaged(yt.path, ytdlp.buildAnalyzeArgs(url), {
             onStdout: (chunk) => {
+              if (overflowed) return;
               out += chunk;
-              if (out.length > 24 * 1024 * 1024) killTree(child);
+              if (out.length > 24 * 1024 * 1024) { overflowed = true; out = ''; killTree(child); }
             },
             onStderr: (chunk) => { err = (err + chunk).slice(-64 * 1024); }
           });
@@ -816,9 +865,10 @@ function boot() {
           clearTimeout(timer);
           if (analyzeProcess === current) analyzeProcess = null;
           if (current.canceled) return reject(new AppError('CANCELED', 'Análise cancelada.'));
-          resolve({ code, out, err, timedOut: current.timedOut });
+          resolve({ code, out, err, timedOut: current.timedOut, overflowed });
         });
       });
+      if (r.overflowed) throw new AppError('INVALID_INFO', 'O YouTube devolveu uma resposta grande demais. Tente novamente.');
       if (r.timedOut) throw new AppError('DL_NETWORK', 'A análise demorou demais (rede lenta ou YouTube limitando). Tente novamente.');
       if (r.code !== 0) {
         const cls = ytdlp.classifyDownloadError((r.err || '') + '\n' + (r.out || '').slice(-4000), r.code);
@@ -878,14 +928,20 @@ function boot() {
   handle('show-in-folder', async (_e, target) => {
     const folder = validSettings().outputDir;
     let file = lastOutputFile;
-    if (typeof target === 'string' && target) {
-      // item específico da fila: só vale dentro da pasta de saída atual
-      try { file = security.assertInside(folder, target); } catch { return false; }
-    }
-    if (!file || !fs.existsSync(file)) return false;
+    if (typeof target === 'string' && target) file = target;
+    if (!file || typeof file !== 'string' || !fs.existsSync(file)) return false;
+    // vale dentro da pasta atual OU de pasta legítima anterior (lote antigo)
+    const allowed = [folder, ...knownOutputDirs];
+    let inside = false;
     try {
-      file = security.assertInside(fs.realpathSync(folder), fs.realpathSync(file));
-      if (!fs.statSync(file).isFile()) return false;
+      const realFile = fs.realpathSync(file);
+      for (const dir of allowed) {
+        try {
+          file = security.assertInside(fs.realpathSync(dir), realFile);
+          inside = true; break;
+        } catch {}
+      }
+      if (!inside || !fs.statSync(file).isFile()) return false;
     } catch { return false; }
     try { shell.showItemInFolder(file); return true; } catch { return false; }
   });
@@ -915,13 +971,26 @@ function boot() {
 
   handle('download-update', async () => {
     if (activeProcess || downloadStarting || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
-    return updater.downloadPendingUpdate((p) => {
-    send('update-progress', {
-      done: p.done,
-      total: p.total,
-      pct: p.total ? Math.round((p.done / p.total) * 100) : 0
-    });
-    });
+    binOpActive = true;
+    try {
+      return await updater.downloadPendingUpdate((p) => {
+        send('update-progress', {
+          done: p.done,
+          total: p.total,
+          pct: p.total ? Math.round((p.done / p.total) * 100) : 0
+        });
+      });
+    } finally { binOpActive = false; }
+  });
+
+  // Pasta do lote: usuário escolhe ONDE (pasta de destino), app cria a
+  // pasta de nome curto lá dentro; todos os arquivos do lote caem nela.
+  handle('create-batch-folder', async (_e, rawName) => {
+    const base = security.normalizeOutputDir(validSettings().outputDir, fs);
+    const created = batchFolderLib.createBatchFolder(
+      base, typeof rawName === 'string' ? rawName.slice(0, 120) : '', fs, path);
+    rememberOutputDir(created.folder);
+    return created;
   });
 }
 

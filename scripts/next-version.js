@@ -36,6 +36,10 @@ function nextVersion(packageVersion, tags) {
     // 🔒 Anti-envenenamento: major muito acima do package.json é tag plantada
     // ou erro; ignorar em vez de pular a numeração para sempre.
     if (v[0] > pkg[0] + 1) continue;
+    // minor/patch absurdos tambem sequestram a numeracao (v1.99.0)
+    if (v[0] === pkg[0] && v[1] > pkg[1] + 24) continue;
+    if (v[0] === pkg[0] && v[1] === pkg[1] && v[2] > pkg[2] + 999) continue;
+    if (v[2] >= MAX_COMPONENT) continue; // overflow de patch colidiria
     if (!highest || compare(v, highest) > 0) highest = v;
   }
   if (!highest || compare(pkg, highest) > 0) return pkg.join('.');

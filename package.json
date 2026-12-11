@@ -1,7 +1,7 @@
 {
   "name": "zypa",
   "productName": "ZYPA",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "ZYPA — Baixador moderno de vídeos e MP3 do YouTube",
   "main": "main.js",
   "author": "ZYPA",
@@ -19,10 +19,8 @@
     "make-icons": "node scripts/make-icons.js",
     "make:manifest": "node scripts/make-release-manifest.js",
     "sign:update": "node scripts/sign-update.js",
-    "release:patch": "npm version patch -m \"release v%s\" && git push --follow-tags",
-    "release:minor": "npm version minor -m \"release v%s\" && git push --follow-tags",
-    "release:major": "npm version major -m \"release v%s\" && git push --follow-tags",
-    "make-installer-art": "node scripts/make-installer-art.js"
+    "make-installer-art": "node scripts/make-installer-art.js",
+    "pre-dist-portable": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js"
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",

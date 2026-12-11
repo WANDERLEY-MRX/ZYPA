@@ -40,9 +40,17 @@ contextBridge.exposeInMainWorld('zypa', {
   cancelDownload: () => invoke('cancel-download'),
   setQueueState: (st) => invoke('queue-state', st && typeof st === 'object' ? { running: st.running === true, pending: Number(st.pending) || 0 } : { running: false, pending: 0 }),
   openFolder: () => invoke('open-folder'),
+  createBatchFolder: (name) => invoke('create-batch-folder', typeof name === 'string' ? name : ''),
   showInFolder: (file) => invoke('show-in-folder', typeof file === 'string' ? file : ''),
-  readClipboard: () => invoke('clipboard:read'),
-  writeClipboard: (text) => invoke('clipboard:write', text),
+  // Fronteira normalizada: renderer sempre recebe {text:string, truncated}
+  // — nunca Promise/objeto vazando para o campo (bug "[object Promise]").
+  readClipboard: async () => {
+    const r = await invoke('clipboard:read');
+    const text = r && typeof r.text === 'string' ? r.text
+      : (typeof r === 'string' ? r : '');
+    return { text, truncated: !!(r && r.truncated) };
+  },
+  writeClipboard: (text) => invoke('clipboard:write', typeof text === 'string' ? text : ''),
   getThemeSystem: () => invoke('get-theme-system'),
   checkForUpdates: () => invoke('check-for-updates'),
   downloadUpdate: () => invoke('download-update'),

@@ -385,3 +385,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
   .queue-item.queue-enter,.chip-pop,.boot-logo{animation:none!important}
   .bar::after{display:none}
 }
+
+/* Diálogo de confirmação (qualidade mínima) — tokens dos dois temas */
+#lowQualityDialog{
+  background:var(--card); color:var(--txt);
+  border:1px solid var(--line-strong); border-radius:var(--radius);
+  box-shadow:var(--shadow); max-width:min(440px,92vw); padding:22px;
+}
+#lowQualityDialog::backdrop{background:rgba(0,0,0,.55)}
+#lowQualityDialog h3{margin:0 0 8px; font-size:18px}
+#lowQualityDialog p{margin:0; color:var(--muted); line-height:1.5}
+.dialog-btns{display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:18px}
+@media (prefers-reduced-motion:no-preference){
+  #lowQualityDialog[open]{animation:dialog-in 180ms var(--ease-out)}
+  @keyframes dialog-in{from{opacity:0; transform:translateY(6px) scale(.98)}}
+}

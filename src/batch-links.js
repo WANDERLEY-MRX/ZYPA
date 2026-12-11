@@ -319,6 +319,28 @@
     return { cls: outcome.class, count, tripped: count >= CIRCUIT_LIMIT };
   }
 
+
+  // ---------- QUALIDADE / CLIPBOARD (puro, testável) ----------
+  /** Campo de qualidade visível por formato: MP3 só kbps, MP4 só resolução. */
+  function visibleQualityField(mode) { return mode === 'mp3' ? 'mp3' : 'mp4'; }
+  /** Menor qualidade de cada formato (pede confirmação na UI). */
+  function isLowestQuality(mode, quality) {
+    return mode === 'mp3' ? String(quality) === '64K' : String(quality) === '360';
+  }
+  /** Qualidade melhor sugerida ao trocar da menor. */
+  function betterQuality(mode) { return mode === 'mp3' ? '192K' : '720'; }
+  /**
+   * Saneia texto vindo da área de transferência: só string de verdade,
+   * nunca "[object Promise]"/"[object Object]"/"undefined"/"null".
+   * Retorna '' quando não há texto aproveitável.
+   */
+  function sanitizeClipboardText(raw) {
+    const s = typeof raw === 'string' ? raw.trim() : '';
+    if (!s) return '';
+    if (/^\[object [A-Za-z]+\]$/.test(s) || s === 'undefined' || s === 'null') return '';
+    return s;
+  }
+
   return {
     isYouTubeHost, normalizeYouTubeUrl, extractVideoId, parseBatchLinks,
     isPlaylistOrChannelUrl, classifyQueueError, errorClassOf, retryDelayMs,
@@ -326,6 +348,7 @@
     itemPauseMs, retryDecision, withTransientRetry,
     cleanTitleText, filenameFromTitle, predictedFilename,
     shouldReuseAnalysis, ANALYSIS_REUSE_TTL_MS,
-    nextTitleFetchItem, titleFetchCooldownMs, TITLE_FETCH_PAUSE_MS, queueHeading
+    nextTitleFetchItem, titleFetchCooldownMs, TITLE_FETCH_PAUSE_MS, queueHeading,
+    visibleQualityField, isLowestQuality, betterQuality, sanitizeClipboardText
   };
 });
