@@ -341,6 +341,22 @@
     return s;
   }
 
+
+  /**
+   * Plano do botão Colar (mesma validação do Ctrl+V): decide o que fazer
+   * com o texto real da área de transferência, sem tocar na UI.
+   * empty/invalid = erro claro, campo intacto; single = link no campo;
+   * batch = vários links p/ fila.
+   */
+  function planPaste(raw) {
+    const text = sanitizeClipboardText(raw);
+    if (!text) return { action: 'empty', url: '', parsed: null };
+    const parsed = parseBatchLinks(text);
+    if (parsed.links.length > 1) return { action: 'batch', url: '', parsed };
+    if (parsed.links.length === 1) return { action: 'single', url: parsed.links[0].url, parsed };
+    return { action: 'invalid', url: '', parsed };
+  }
+
   return {
     isYouTubeHost, normalizeYouTubeUrl, extractVideoId, parseBatchLinks,
     isPlaylistOrChannelUrl, classifyQueueError, errorClassOf, retryDelayMs,
@@ -349,6 +365,6 @@
     cleanTitleText, filenameFromTitle, predictedFilename,
     shouldReuseAnalysis, ANALYSIS_REUSE_TTL_MS,
     nextTitleFetchItem, titleFetchCooldownMs, TITLE_FETCH_PAUSE_MS, queueHeading,
-    visibleQualityField, isLowestQuality, betterQuality, sanitizeClipboardText
+    visibleQualityField, isLowestQuality, betterQuality, sanitizeClipboardText, planPaste
   };
 });

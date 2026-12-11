@@ -149,3 +149,21 @@ test('ETA calculado de verdade quando yt-dlp não manda eta', () => {
   assert.equal(semDados.eta, 'calculando…');
   assert.equal(ytdlp.fmtEta(75), 'faltam 1min 15s');
 });
+
+test('botão Colar ponta a ponta (mock da área de transferência)', () => {
+  // único válido (curto e longo)
+  assert.deepEqual(
+    (({ action, url }) => ({ action, url }))(batch.planPaste('https://youtu.be/DWHob3jGLjs')),
+    { action: 'single', url: 'https://youtu.be/DWHob3jGLjs' });
+  assert.equal(batch.planPaste('https://www.youtube.com/watch?v=DWHob3jGLjs').action, 'single');
+  // vários links
+  const multi = batch.planPaste('https://youtu.be/DWHob3jGLjs\nhttps://youtu.be/abc123XYZ_-');
+  assert.equal(multi.action, 'batch');
+  assert.equal(multi.parsed.links.length, 2);
+  // inválido / vazio / lixo de Promise: erro claro, nada entra
+  assert.equal(batch.planPaste('texto qualquer sem link').action, 'invalid');
+  assert.equal(batch.planPaste('').action, 'empty');
+  assert.equal(batch.planPaste('[object Promise]').action, 'empty');
+  assert.equal(batch.planPaste(null).action, 'empty');
+  assert.equal(batch.planPaste(undefined).action, 'empty');
+});

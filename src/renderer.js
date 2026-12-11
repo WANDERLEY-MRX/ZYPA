@@ -269,20 +269,24 @@ $('btnPaste').onclick = async () => {
     if (clip && clip.truncated) {
       toast('A área de transferência era grande demais e foi cortada — confira se todos os links entraram');
     }
-    const parsed = parseBatchLinks(text);
-    if (parsed.links.length > 1) {
-      const stats = addLinksToQueue(parsed);
-      reportQueueStats(stats, parsed, parsed.links.length);
+    const plan = api.planPaste ? api.planPaste(text) : null;
+    if (!plan || plan.action === 'empty' || plan.action === 'invalid') {
+      toast('A área de transferência não contém um link válido do YouTube — nada foi colado');
+      return;
+    }
+    if (plan.action === 'batch') {
+      const stats = addLinksToQueue(plan.parsed);
+      reportQueueStats(stats, plan.parsed, plan.parsed.links.length);
       if (stats.added > 0) $('url').value = '';
       invalidatePreview();
       updateUrlHint();
-    } else if (parsed.links.length === 1) {
-      $('url').value = parsed.links[0].url;
+    } else {
+      // Link único válido: entra no campo e já pode Analisar/Adicionar.
+      $('url').value = plan.url;
       invalidatePreview();
       updateUrlHint();
       $('url').focus();
-    } else {
-      toast('A área de transferência não contém um link válido do YouTube — nada foi colado');
+      toast('Link colado ✓ Toque em Analisar');
     }
   } catch { toast('Não foi possível colar'); }
   finally { pasteBusy = false; $('btnPaste').disabled = false; }

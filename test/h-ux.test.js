@@ -37,7 +37,7 @@ test('h: colar vários no campo único comunica que montou a fila', () => {
   assert.match(renderer, /Detectei \$\{detectedMany\} links — montei a fila/);
   assert.match(renderer, /links detectados — ao analisar\/colar, eles entram na fila/);
   // os três caminhos de colagem vários reportam a detecção
-  assert.ok((renderer.match(/reportQueueStats\(stats, (?:parsed|null), (?:parsed\.links\.length|parsedMany\.links\.length)/g) || []).length >= 3);
+  assert.ok((renderer.match(/reportQueueStats\(stats, (?:parsed|plan\.parsed|null), (?:parsed\.links\.length|plan\.parsed\.links\.length|parsedMany\.links\.length)/g) || []).length >= 3);
 });
 
 // ---------- 3) nome na fila antes de baixar ----------
