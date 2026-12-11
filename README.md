@@ -42,9 +42,23 @@ O ZYPA ainda **não tem certificado de assinatura de código**. Por isso o Windo
 pode mostrar "O Windows protegeu o seu PC" (SmartScreen) na primeira execução.
 Se você baixou da página oficial e o SHA-256 conferiu, clique em
 **Mais informações → Executar assim mesmo**. Se o antivírus reclamar, confira
-o hash primeiro; conferindo, libere o arquivo na quarentena do antivírus. Quando houver certificado,
-basta configurar `CSC_LINK`/`CSC_KEY_PASSWORD` no build; nenhuma mudança de código
-é necessária.
+o hash primeiro; conferindo, libere o arquivo na quarentena do antivírus.
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+A assinatura de código do ZYPA segue esta política:
+
+- **O que é assinado:** apenas os artefatos de release (instalador e
+  portátil para Windows) buildados automaticamente no GitHub Actions a
+  partir deste repositório público. Nenhuma build local é assinada.
+- **Quem aprova:** o mantenedor do projeto (Wanderley Serafim) aprova
+  cada assinatura antes da publicação.
+- **Estado atual:** a aplicação à SignPath Foundation está em andamento;
+  até a aprovação e a primeira assinatura, as releases publicadas ainda
+  não são assinadas — por isso o aviso do SmartScreen acima. Detalhes do
+  processo em [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Desenvolver
 
