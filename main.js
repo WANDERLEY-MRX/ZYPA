@@ -7,6 +7,12 @@ const {
 const path = require('path');
 const fs = require('fs');
 
+// ---------- instância única GLOBAL (instalado + portátil) ----------
+// O lock do Electron é por userData; pedir ANTES de o portátil trocar o
+// userData faz as duas edições disputarem o mesmo lock (onda-03).
+const singleInstanceOk = app.requestSingleInstanceLock();
+if (!singleInstanceOk) app.quit();
+
 // ---------- dados portáteis (antes do app ficar pronto) ----------
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   try {
@@ -33,7 +39,7 @@ const settingsLib = require('./lib/settings');
 const binaries = require('./lib/binaries');
 const ytdlp = require('./lib/ytdlp');
 const updater = require('./lib/updater');
-const { runCapture, spawnManaged, killTree, killAllChildren } = require('./lib/runner');
+const { spawnManaged, killTree, killAllChildren } = require('./lib/runner');
 const { createLogger } = require('./lib/logger');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
@@ -133,6 +139,14 @@ let lastOutputFile = '';
 let quitting = false;
 let analyzeActive = false;
 let binOpActive = false;
+let downloadStarting = false; // trava síncrona anti-TOCTOU (core-07)
+let analyzeProcess = null;    // análise cancelável de verdade (F-01)
+let pendingCancel = false;    // cancelar clicado antes do processo nascer
+let pendingCancelAt = 0;
+const knownOutputDirs = new Set(); // pastas já escolhidas no diálogo (snapshot do lote)
+let queueBusy = { running: false, pending: 0 }; // renderer avisa (onda-02)
+let closeConfirmed = false;
+let rendererReloads = [];
 
 const DOWNLOAD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const ANALYZE_TIMEOUT_MS = 90 * 1000;
@@ -161,6 +175,10 @@ function handle(channel, fn) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
       assertSender(event);
+      // teto genérico de args (clipboard legítimo cabe: 64KiB)
+      let argBytes = 0;
+      try { argBytes = JSON.stringify(args).length; } catch { argBytes = Infinity; }
+      if (argBytes > 256 * 1024) throw new AppError('INVALID_ARGS', 'Pedido grande demais.');
       const data = await fn(event, ...args);
       return { ok: true, data: data === undefined ? null : data };
     } catch (e) {
@@ -181,6 +199,7 @@ function validSettings() {
     s.outputDir = app.getPath('downloads');
   }
   settings = s;
+  try { knownOutputDirs.add(path.resolve(s.outputDir)); } catch {}
   return s;
 }
 
@@ -225,13 +244,59 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
   mainWindow.once('ready-to-show', () => { if (mainWindow) mainWindow.show(); });
   mainWindow.on('closed', () => { mainWindow = null; });
+  // fechar no meio da fila pede confirmação (onda-02); fila fica salva
+  mainWindow.on('close', (event) => {
+    if (closeConfirmed || quitting) return;
+    const busy = !!(activeProcess || analyzeProcess || downloadStarting || queueBusy.running);
+    if (!busy) return;
+    event.preventDefault();
+    dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['Continuar baixando', 'Fechar e cancelar'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'ZYPA',
+      message: 'Há download em andamento.',
+      detail: 'Fechar agora cancela o download atual. A fila fica salva e volta quando você abrir o ZYPA de novo.'
+    }).then((r) => {
+      if (r.response === 1) {
+        closeConfirmed = true;
+        cancelActive();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+      }
+    }).catch(() => {});
+  });
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (app.isPackaged && (input.key === 'F12' || (input.control && input.shift && String(input.key).toLowerCase() === 'i'))) {
       event.preventDefault();
+      return;
+    }
+    // zoom de acessibilidade (Ctrl + / - / 0), 80%..150%
+    if (input.control && input.type === 'keyDown' && mainWindow && !mainWindow.isDestroyed()) {
+      const wc = mainWindow.webContents;
+      const z = wc.getZoomFactor();
+      if (input.key === '=' || input.key === '+') { wc.setZoomFactor(Math.min(1.5, z + 0.1)); event.preventDefault(); }
+      else if (input.key === '-') { wc.setZoomFactor(Math.max(0.8, z - 0.1)); event.preventDefault(); }
+      else if (input.key === '0') { wc.setZoomFactor(1); event.preventDefault(); }
     }
   });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
-    if (logger) logger.error('render-process-gone', details && details.reason);
+    const reason = details && details.reason;
+    if (logger) logger.error('render-process-gone', reason);
+    if (reason === 'clean-exit' || quitting) return;
+    // renderer morto: recarrega (fila persistida volta), com teto anti-loop
+    const now = Date.now();
+    rendererReloads = rendererReloads.filter((t) => now - t < 60000);
+    if (rendererReloads.length >= 3) {
+      try { dialog.showErrorBox('ZYPA', 'A interface travou repetidamente. Feche e abra o ZYPA de novo — sua fila está salva.'); } catch {}
+      return;
+    }
+    rendererReloads.push(now);
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.webContents.reload(); } catch {}
+      }
+    }, 500);
   });
   mainWindow.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);
 }
@@ -274,8 +339,14 @@ function pushProgress(data) {
   send('download-progress', data);
 }
 
-async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
+async function runDownloadAttempt(args, ytPath, mode) {
   return new Promise((resolve, reject) => {
+    const tracker = ytdlp.createProgressTracker(mode);
+    const current = { child: null, canceled: false, timedOut: false, logs: [], file: '' };
+    const pushLog = (t) => {
+      current.logs.push(t.slice(0, 4096));
+      if (current.logs.length > 240) current.logs.shift();
+    };
     let child;
     try {
       child = spawnManaged(ytPath, args, {
@@ -283,37 +354,36 @@ async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
           for (const line of s.split(/\r?\n/)) {
             const t = line.trim().slice(0, 4096);
             if (!t) continue;
-            if (activeProcess) {
-              activeProcess.logs.push(t);
-              if (activeProcess.logs.length > 240) activeProcess.logs.shift();
-            }
-            const p = ytdlp.parseProgressLine(t);
-            if (p) pushProgress(p);
+            pushLog(t);
             const f = ytdlp.parseFileLine(t);
-            if (f && activeProcess) activeProcess.file = f;
-            if (activeProcess && /\[Merger\]|Post-process|Embedding|Adding metadata|ExtractAudio|Destination:/i.test(t)) {
-              pushProgress({ pct: 99, speed: '—', eta: '—', status: 'convertendo' });
-            }
+            if (f) current.file = f;
+            const phase = tracker.onLine(t);
+            if (phase) pushProgress(phase);
+            const p = ytdlp.parseProgressLine(t);
+            if (p) pushProgress(tracker.onProgress(p));
           }
         },
         onStderr: (s) => {
           for (const line of s.split(/\r?\n/)) {
-            const t = line.trim();
+            const t = line.trim().slice(0, 4096);
             if (!t) continue;
-            if (activeProcess) {
-              activeProcess.logs.push(t);
-              if (activeProcess.logs.length > 240) activeProcess.logs.shift();
-            }
+            pushLog(t);
+            const phase = tracker.onLine(t);
+            if (phase) pushProgress(phase);
             const p = ytdlp.parseProgressLine(t);
-            if (p) pushProgress(p);
+            if (p) pushProgress(tracker.onProgress(p));
           }
         }
       });
     } catch {
       return reject(new AppError('DOWNLOAD_START', 'Não foi possível iniciar o download.'));
     }
-    const current = { child, canceled: false, timedOut: false, logs: [], file: '' };
+    current.child = child;
     activeProcess = current;
+    if (pendingCancel) { // cancelou enquanto preparava: mata já
+      current.canceled = true;
+      killTree(child);
+    }
     const timer = setTimeout(() => {
       current.timedOut = true;
       killTree(child);
@@ -334,119 +404,197 @@ async function runDownloadAttempt(args, ytPath, expectedBase, ext) {
   });
 }
 
-function findFinalFile(candidate, folder, base, ext) {
-  const allowed = ['.mp4', '.mp3', '.m4a', '.webm', '.mkv'];
-  if (candidate && fs.existsSync(candidate)) {
-    try {
-      // 🔒 Candidato da linha ZYPA_FILE: só arquivo regular, extensão
-      // permitida e nome esperado, dentro da pasta (realpath).
-      const real = fs.realpathSync(candidate);
-      const inside = security.assertInside(fs.realpathSync(folder), real);
-      const name = path.basename(inside);
-      if (fs.statSync(inside).isFile() &&
-          allowed.includes(path.extname(name).toLowerCase()) &&
-          name.startsWith(base + '.')) {
-        return inside;
-      }
-    } catch {}
+function findFinalFile(candidate, folder, base, startedAt, preExisting) {
+  return ytdlp.validateDownloadedFile(
+    { candidate, folder, base, startedAt, preExisting }, fs);
+}
+
+/** Só vídeo individual: playlist/canal/busca são recusados (core-04). */
+function assertVideoUrl(raw) {
+  const url = security.assertYouTubeUrl(raw);
+  const u = new URL(url);
+  const seg = u.pathname.split('/').filter(Boolean);
+  const idFromPath = ['shorts', 'embed', 'live', 'v'].some((m) => {
+    const i = seg.indexOf(m);
+    return i >= 0 && !!seg[i + 1];
+  });
+  const hasId = !!u.searchParams.get('v') || idFromPath ||
+    /(^|\.)youtu\.be$/i.test(u.hostname) && !!seg[0];
+  if (!hasId) {
+    throw new AppError('PLAYLIST',
+      'Este link é de playlist/canal, não de um vídeo. Cole o link do vídeo (ou vários links de vídeos, um por linha).');
   }
-  const exact = path.join(folder, `${base}.${ext}`);
-  if (fs.existsSync(exact)) return exact;
+  // list/index nunca acompanham o vídeo (não baixa a playlist de carona)
+  const keep = new URLSearchParams();
+  for (const k of ['v', 't', 'start']) {
+    if (u.searchParams.has(k)) keep.set(k, u.searchParams.get(k));
+  }
+  u.search = keep.toString() ? '?' + keep.toString() : '';
+  return u.toString();
+}
+
+function freeBytes(folder) {
   try {
-    const list = fs.readdirSync(folder, { withFileTypes: true })
-      .filter((e) => e.isFile() && e.name.startsWith(base + '.') && allowed.includes(path.extname(e.name).toLowerCase()))
-      .map((e) => path.join(folder, e.name));
-    if (list.length) {
-      list.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-      return security.assertInside(folder, list[0]);
-    }
-  } catch {}
-  return '';
+    const st = fs.statfsSync(folder);
+    const free = Number(st.bavail) * Number(st.bsize);
+    return Number.isFinite(free) && free > 0 ? free : 0;
+  } catch {
+    return 0; // sem statfs: sem preflight, teto via --max-filesize também cai
+  }
+}
+
+function fmtGB(bytes) {
+  return (bytes / 1073741824).toFixed(1).replace('.', ',') + ' GB';
 }
 
 async function startDownload(payload) {
-  if (activeProcess) throw new AppError('BUSY', 'Já existe um download em andamento. Aguarde ou cancele.');
-  const { ytPath, ffmpegDir } = await getDownloadPaths();
-  const opts = payload && typeof payload === 'object' ? payload : {};
-  const merged = settingsLib.mergeSettings(settings, {
-    mode: opts.mode,
-    quality: opts.quality,
-    audioQuality: opts.audioQuality
-  });
-  settings = { ...settings, ...merged };
-  persistSettings();
-  const url = security.assertYouTubeUrl(opts.url);
-  const folder = security.normalizeOutputDir(settings.outputDir, fs);
-  const safe = security.sanitizeFilename(opts.filename || 'zypa-video');
-  const ext = settings.mode === 'mp3' ? 'mp3' : 'mp4';
-  const expectedBase = path.join(folder, safe);
-
-  const argsFull = ytdlp.buildDownloadArgs({
-    url,
-    mode: settings.mode,
-    quality: settings.quality,
-    audioQuality: settings.audioQuality,
-    filename: safe,
-    folder,
-    ffmpegDir,
-    full: true
-  });
-  const argsFallback = ytdlp.buildDownloadArgs({
-    url,
-    mode: settings.mode,
-    quality: settings.quality,
-    audioQuality: settings.audioQuality,
-    filename: safe,
-    folder,
-    ffmpegDir,
-    full: false
-  });
-
-  return (async () => {
-    let result;
-    try {
-      result = await runDownloadAttempt(argsFull, ytPath, expectedBase, ext);
-    } catch (e) {
-      throw e;
+  // trava SÍNCRONA antes de qualquer await (core-07): duas chamadas
+  // simultâneas não passam mais as duas pelo BUSY.
+  if (activeProcess || downloadStarting) {
+    throw new AppError('BUSY', 'Já existe um download em andamento. Aguarde ou cancele.');
+  }
+  if (analyzeActive || binOpActive) {
+    throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+  }
+  if (pendingCancel && Date.now() - pendingCancelAt < 500) {
+    pendingCancel = false;
+    throw new AppError('CANCELED', 'Download cancelado.');
+  }
+  downloadStarting = true;
+  pendingCancel = false;
+  try {
+    const opts = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+    const url = assertVideoUrl(opts.url);
+    const merged = settingsLib.mergeSettings(settings, {
+      mode: opts.mode,
+      quality: opts.quality,
+      audioQuality: opts.audioQuality
+    });
+    settings = { ...settings, ...merged };
+    persistSettings();
+    let folder = security.normalizeOutputDir(settings.outputDir, fs);
+    // lote com pasta congelada (F-09): trocar a pasta no meio não divide o
+    // lote — ele termina na pasta do início e a nova vale p/ o próximo.
+    // Só aceita pasta que já foi destino legítimo (diálogo/padrão); caminho
+    // arbitrário do renderer nunca vira destino.
+    if (typeof opts.expectedFolder === 'string' && opts.expectedFolder &&
+        path.resolve(opts.expectedFolder) !== path.resolve(folder)) {
+      if (knownOutputDirs.has(path.resolve(opts.expectedFolder))) {
+        folder = security.normalizeOutputDir(opts.expectedFolder, fs);
+      } else {
+        throw new AppError('FOLDER_CHANGED',
+          'A pasta de destino mudou no meio do lote. O lote foi pausado para não dividir os arquivos — confira a pasta e baixe de novo.');
+      }
     }
-    if (result.code === 0) {
-      const file = findFinalFile(result.file, folder, safe, ext);
-      if (!file) throw new AppError('DOWNLOAD_NO_FILE', 'O download terminou, mas o arquivo não foi encontrado.');
+    const { ytPath, ffmpegDir } = await getDownloadPaths();
+    if (pendingCancel) throw new AppError('CANCELED', 'Download cancelado.');
+
+    const ext = settings.mode === 'mp3' ? 'mp3' : 'mp4';
+    // nome: sanitiza, limpa surrogate órfão, cabe no caminho e NÃO colide
+    // com arquivo existente — vira "nome (1).ext" (F-07)
+    const requested = ytdlp.cleanLoneSurrogates(
+      security.sanitizeFilename(typeof opts.filename === 'string' ? opts.filename.slice(0, 300) : 'zypa-video'));
+    const fitted = ytdlp.fitBaseName(folder, requested, ext);
+    if (!fitted) {
+      throw new AppError('DL_PATH_TOO_LONG',
+        'A pasta de destino é longa demais para o Windows. Escolha uma pasta mais curta (ex.: C:\\Downloads).');
+    }
+    const existsOnDisk = (name) => {
+      try { fs.lstatSync(path.join(folder, name)); return true; } catch { return false; }
+    };
+    const safe = ytdlp.uniqueBaseName(fitted, existsOnDisk);
+    const renamed = safe !== fitted;
+
+    // admissão por capacidade (core-05/onda2-02): espaço livre x pico
+    // estimado (MP4 funde vídeo+áudio: pico ~2,1x o final)
+    const free = freeBytes(folder);
+    const estimated = Number.isFinite(Number(opts.estimatedBytes)) && Number(opts.estimatedBytes) > 0
+      ? Math.min(Number(opts.estimatedBytes), 2 ** 41) : 0;
+    if (free > 0) {
+      const need = estimated
+        ? estimated * (settings.mode === 'mp3' ? 1.3 : 2.1) + 50 * 1048576
+        : 200 * 1048576;
+      if (free < need) {
+        throw new AppError('DL_DISK_SPACE',
+          `Espaço insuficiente na pasta de destino: livres ${fmtGB(free)}` +
+          (estimated ? `, este download precisa de ~${fmtGB(need)} no pico.` : '.') +
+          ' Libere espaço ou escolha outra pasta.');
+      }
+    }
+    const maxFilesizeBytes = free > 0 ? Math.floor(free * 0.85) : 0;
+
+    const buildArgs = (full) => ytdlp.buildDownloadArgs({
+      url,
+      mode: settings.mode,
+      quality: settings.quality,
+      audioQuality: settings.audioQuality,
+      filename: safe,
+      folder,
+      ffmpegDir,
+      full,
+      maxFilesizeBytes
+    });
+    const startedAt = Date.now();
+    const preExisting = ytdlp.snapshotHomonyms(folder, safe, fs);
+
+    const finish = (result) => {
+      const file = findFinalFile(result.file, folder, safe, startedAt, preExisting);
+      if (!file) {
+        const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
+        if (cls.class === 'live') throw new AppError('DL_LIVE', cls.message);
+        throw new AppError('DOWNLOAD_NO_FILE',
+          'O download terminou, mas o arquivo novo não foi encontrado/validado na pasta. Confira a pasta de destino.');
+      }
       lastOutputFile = file;
       pushProgress({ pct: 100, speed: '—', eta: '—', status: 'concluído' });
-      return { file };
+      return { file, renamed, savedAs: path.basename(file) };
+    };
+
+    let result = await runDownloadAttempt(buildArgs(true), ytPath, settings.mode);
+    if (result.code === 0) return finish(result);
+
+    const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
+    if (cls.class === 'ffmpeg' || cls.class === 'format') {
+      pushProgress({ pct: 50, speed: '—', eta: '—', status: cls.class === 'ffmpeg' ? 'tentando sem capa' : 'tentando formato alternativo' });
+      const second = await runDownloadAttempt(buildArgs(false), ytPath, settings.mode);
+      if (second.code === 0) return finish(second);
+      const cls2 = ytdlp.classifyDownloadError(second.logs.join('\n'), second.code);
+      throw new AppError('DL_' + cls2.class.toUpperCase().replace(/-/g, '_'), cls2.message);
     }
-    const logText = result.logs.join('\n');
-    const isPost = /ffprobe|ffmpeg|thumbnail|embedding|postprocess|merger|convert/i.test(logText);
-    const isFormat = /requested format is not available|format is not available/i.test(logText);
-    if (isPost || isFormat) {
-      pushProgress({ pct: 50, speed: '—', eta: '—', status: isPost ? 'tentando sem capa' : 'tentando formato alternativo' });
-      const second = await runDownloadAttempt(argsFallback, ytPath, expectedBase, ext);
-      if (second.code === 0) {
-        const file = findFinalFile(second.file, folder, safe, ext);
-        if (!file) throw new AppError('DOWNLOAD_NO_FILE', 'O download terminou, mas o arquivo não foi encontrado.');
-        lastOutputFile = file;
-        pushProgress({ pct: 100, speed: '—', eta: '—', status: 'concluído' });
-        return { file };
-      }
-      throw new AppError('DOWNLOAD_FAILED', ytdlp.parseDownloadError(second.logs.join('\n'), second.code));
-    }
-    throw new AppError('DOWNLOAD_FAILED', ytdlp.parseDownloadError(logText, result.code));
-  })();
+    // código DL_<CLASSE>: renderer decide retry/circuit sem reler texto
+    throw new AppError('DL_' + cls.class.toUpperCase().replace(/-/g, '_'), cls.message);
+  } finally {
+    downloadStarting = false;
+    pendingCancel = false;
+  }
 }
 
 function cancelActive() {
-  if (!activeProcess) return false;
-  activeProcess.canceled = true;
-  killTree(activeProcess.child);
-  return true;
+  let acted = false;
+  if (activeProcess) {
+    activeProcess.canceled = true;
+    killTree(activeProcess.child);
+    acted = true;
+  }
+  if (analyzeProcess) {
+    analyzeProcess.canceled = true;
+    killTree(analyzeProcess.child);
+    acted = true;
+  }
+  if (downloadStarting || analyzeActive) {
+    pendingCancel = true; // processo ainda nascendo: cancela ao nascer
+    pendingCancelAt = Date.now();
+    acted = true;
+  } else if (!acted) {
+    // corrida: cancelar chegou antes do start-download/analyze no main
+    pendingCancel = true;
+    pendingCancelAt = Date.now();
+  }
+  return acted;
 }
 
 function boot() {
-  if (!app.requestSingleInstanceLock()) {
-    app.quit();
-    return;
-  }
+  if (!singleInstanceOk) return; // lock global já pedido no topo
   app.on('second-instance', () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -486,9 +634,8 @@ function boot() {
 
   app.on('before-quit', () => {
     quitting = true;
-    if (activeProcess) {
-      activeProcess.canceled = true;
-    }
+    if (activeProcess) activeProcess.canceled = true;
+    if (analyzeProcess) analyzeProcess.canceled = true;
     killAllChildren();
   });
 
@@ -533,6 +680,7 @@ function boot() {
     });
     if (r.canceled || !r.filePaths[0]) return null;
     const folder = security.normalizeOutputDir(r.filePaths[0], fs);
+    knownOutputDirs.add(path.resolve(folder));
     settings = { ...settings, outputDir: folder };
     persistSettings();
     return folder;
@@ -541,7 +689,7 @@ function boot() {
   handle('check-dependencies', async () => binaries.checkDependencies());
 
   handle('install-ytdlp', async () => {
-    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    if (activeProcess || downloadStarting || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.installYtDlp((p) => send('install-progress', {
       tool: 'yt-dlp',
@@ -552,7 +700,7 @@ function boot() {
   });
 
   handle('install-ffmpeg', async () => {
-    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    if (activeProcess || downloadStarting || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.installFfmpeg((p) => send('install-progress', {
       tool: 'ffmpeg',
@@ -564,7 +712,7 @@ function boot() {
   });
 
   handle('update-ytdlp', async () => {
-    if (activeProcess || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    if (activeProcess || downloadStarting || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.updateYtDlp((p) => send('install-progress', {
       tool: 'yt-dlp',
@@ -575,30 +723,79 @@ function boot() {
   });
 
   handle('analyze-url', async (_e, rawUrl) => {
-    // 🔒 Uma análise por vez; filho rastreado e morto no fechamento.
-    if (analyzeActive || binOpActive) throw new AppError('BUSY', 'Já existe uma análise em andamento. Aguarde.');
+    // 🔒 Uma análise por vez; processo rastreado e cancelável (F-01).
+    if (analyzeActive || binOpActive || activeProcess || downloadStarting) {
+      throw new AppError('BUSY', 'Já existe uma operação em andamento. Aguarde.');
+    }
+    if (pendingCancel && Date.now() - pendingCancelAt < 500) {
+      pendingCancel = false;
+      throw new AppError('CANCELED', 'Análise cancelada.');
+    }
     analyzeActive = true;
+    pendingCancel = false;
     try {
-      const url = security.assertYouTubeUrl(rawUrl);
+      const url = assertVideoUrl(rawUrl);
       const yt = await binaries.resolveExeVerified('yt-dlp.exe');
       if (yt.source === 'ausente' || !fs.existsSync(yt.path)) {
         throw new AppError('DEPS_MISSING', 'O yt-dlp não está disponível. Reinstale o ZYPA.');
       }
-      const r = await runCapture(yt.path, ytdlp.buildAnalyzeArgs(url), {
-        timeoutMs: ANALYZE_TIMEOUT_MS,
-        maxBytes: 24 * 1024 * 1024
+      if (pendingCancel) throw new AppError('CANCELED', 'Análise cancelada.');
+      const r = await new Promise((resolve, reject) => {
+        let out = '';
+        let err = '';
+        let child;
+        const current = { child: null, canceled: false, timedOut: false };
+        try {
+          child = spawnManaged(yt.path, ytdlp.buildAnalyzeArgs(url), {
+            onStdout: (chunk) => {
+              out += chunk;
+              if (out.length > 24 * 1024 * 1024) killTree(child);
+            },
+            onStderr: (chunk) => { err = (err + chunk).slice(-64 * 1024); }
+          });
+        } catch {
+          return reject(new AppError('ANALYZE_START', 'Não foi possível iniciar a análise.'));
+        }
+        current.child = child;
+        analyzeProcess = current;
+        if (pendingCancel) { current.canceled = true; killTree(child); }
+        const timer = setTimeout(() => { current.timedOut = true; killTree(child); }, ANALYZE_TIMEOUT_MS);
+        child.on('error', () => {
+          clearTimeout(timer);
+          if (analyzeProcess === current) analyzeProcess = null;
+          reject(new AppError('ANALYZE_START', 'Não foi possível iniciar a análise.'));
+        });
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          if (analyzeProcess === current) analyzeProcess = null;
+          if (current.canceled) return reject(new AppError('CANCELED', 'Análise cancelada.'));
+          resolve({ code, out, err, timedOut: current.timedOut });
+        });
       });
-      if (r.timedOut) throw new AppError('ANALYZE_TIMEOUT', 'A análise demorou demais. Tente novamente.');
+      if (r.timedOut) throw new AppError('DL_NETWORK', 'A análise demorou demais (rede lenta ou YouTube limitando). Tente novamente.');
       if (r.code !== 0) {
-        throw new AppError('ANALYZE_FAILED', ytdlp.parseDownloadError((r.err || '') + '\n' + (r.out || ''), r.code));
+        const cls = ytdlp.classifyDownloadError((r.err || '') + '\n' + (r.out || '').slice(-4000), r.code);
+        throw new AppError('DL_' + cls.class.toUpperCase().replace(/-/g, '_'), cls.message);
       }
       let info;
       try { info = JSON.parse(r.out); } catch {
         throw new AppError('INVALID_INFO', 'O YouTube devolveu uma resposta inválida. Tente novamente.');
       }
-      return ytdlp.parseVideoInfo(info);
+      const parsed = ytdlp.parseVideoInfo(info);
+      // gate live/premiere/playlist antes de baixar (onda-01/core-04)
+      if (parsed.isPlaylist) {
+        throw new AppError('PLAYLIST', 'Este link é de playlist/canal, não de um vídeo. Cole o link do vídeo.');
+      }
+      if (parsed.isLive) {
+        throw new AppError('LIVE', 'Este vídeo está AO VIVO agora. O ZYPA baixa depois que a live terminar e virar vídeo normal.');
+      }
+      if (parsed.isUpcoming) {
+        throw new AppError('PREMIERE', 'Este vídeo é uma estreia agendada e ainda não começou. Tente depois da estreia.');
+      }
+      return parsed;
     } finally {
       analyzeActive = false;
+      analyzeProcess = null;
     }
   });
 
@@ -608,12 +805,27 @@ function boot() {
 
   handle('open-folder', async () => {
     const folder = validSettings().outputDir;
+    let r = '';
     try {
-      const r = await shell.openPath(folder);
-      return !r;
+      r = await shell.openPath(folder);
     } catch {
-      return false;
+      r = 'erro';
     }
+    if (r) {
+      throw new AppError('OPEN_FOLDER',
+        'Não foi possível abrir a pasta de destino. Ela pode ter sido movida/apagada — escolha a pasta de novo.');
+    }
+    return true;
+  });
+
+  // renderer informa fila rodando p/ confirmação ao fechar (onda-02)
+  handle('queue-state', async (_e, st) => {
+    const o = st && typeof st === 'object' ? st : {};
+    queueBusy = {
+      running: o.running === true,
+      pending: Math.max(0, Math.min(100000, Math.floor(Number(o.pending) || 0)))
+    };
+    return true;
   });
 
   handle('show-in-folder', async (_e, target) => {
@@ -632,7 +844,15 @@ function boot() {
   });
 
   // 🔒 Leitura limitada (links cabem de sobra); escrita idem.
-  handle('clipboard:read', async () => String(clipboard.readText() || '').slice(0, 64 * 1024));
+  handle('clipboard:read', async () => {
+    const full = String(clipboard.readText() || '');
+    const LIMIT = 64 * 1024;
+    return {
+      text: full.slice(0, LIMIT),
+      truncated: full.length > LIMIT,
+      totalLength: full.length
+    };
+  });
 
   handle('clipboard:write', async (_e, text) => {
     if (typeof text !== 'string' || text.length > 64 * 1024) {
@@ -647,7 +867,7 @@ function boot() {
   handle('check-for-updates', async () => updater.checkForUpdates(app.getVersion()));
 
   handle('download-update', async () => {
-    if (activeProcess || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
+    if (activeProcess || downloadStarting || analyzeActive || binOpActive) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     return updater.downloadPendingUpdate((p) => {
     send('update-progress', {
       done: p.done,

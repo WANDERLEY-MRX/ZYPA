@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('zypa', {
   analyzeUrl: (url) => invoke('analyze-url', url),
   startDownload: (opts) => invoke('start-download', opts),
   cancelDownload: () => invoke('cancel-download'),
+  setQueueState: (st) => invoke('queue-state', st && typeof st === 'object' ? { running: st.running === true, pending: Number(st.pending) || 0 } : { running: false, pending: 0 }),
   openFolder: () => invoke('open-folder'),
   showInFolder: (file) => invoke('show-in-folder', typeof file === 'string' ? file : ''),
   readClipboard: () => invoke('clipboard:read'),

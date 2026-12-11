@@ -230,3 +230,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 #toasts{position:fixed; bottom:22px; right:22px; display:flex; flex-direction:column; gap:10px; z-index:99}
 .toast{background:var(--txt); color:var(--bg); font-size:13px; font-weight:600; padding:13px 18px; border-radius:13px; box-shadow:var(--shadow); animation:slide .25s ease}
 @keyframes slide{from{transform:translateX(30px); opacity:0}}
+
+/* ===== frente B: acessibilidade, fila grande, erro detalhado ===== */
+.sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
+.queue-item{content-visibility:auto; contain-intrinsic-size:auto 62px}
+.queue-tools{flex-wrap:wrap; justify-content:flex-end}
+.queue-error-details{
+  margin:8px 0 2px; padding:10px 12px; border:1px solid var(--line); border-radius:10px;
+  background:var(--card2); color:var(--muted); font-size:11px; line-height:1.5;
+  font-family:'JetBrains Mono',monospace; white-space:pre-wrap; word-break:break-word;
+  max-height:180px; overflow:auto; user-select:text;
+}
+.bar.converting i{animation:converting 1.2s ease-in-out infinite alternate}
+@keyframes converting{from{opacity:.55} to{opacity:1}}
+.mini:disabled{opacity:.4; cursor:not-allowed}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important}
+}

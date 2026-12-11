@@ -20,7 +20,7 @@
     <p class="muted" id="bootText">Preparando tudo para você…</p>
     <div class="bar boot-bar"><i id="bootFill" class="boot-fill-start"></i></div>
     <span class="mono small muted" id="bootPct"></span>
-    <button class="btn primary big hidden" id="btnBootRetry">Tentar novamente</button>
+    <button type="button" class="btn primary big hidden" id="btnBootRetry">Tentar novamente</button>
   </div>
 </div>
 
@@ -34,10 +34,10 @@
     </div>
   </div>
   <div class="top-actions">
-    <div class="theme-switch" role="tablist" aria-label="Tema">
-      <button data-t="light" title="Modo claro">◐ Claro</button>
-      <button data-t="dark" class="active" title="Modo escuro">◑ Escuro</button>
-      <button data-t="auto" title="Automático">Auto</button>
+    <div class="theme-switch" role="group" aria-label="Tema">
+      <button type="button" data-t="light" title="Modo claro" aria-pressed="false">◐ Claro</button>
+      <button type="button" data-t="dark" class="active" title="Modo escuro" aria-pressed="true">◑ Escuro</button>
+      <button type="button" data-t="auto" title="Automático" aria-pressed="false">Auto</button>
     </div>
   </div>
 </header>
@@ -46,8 +46,8 @@
   <span class="upd-ico">✦</span>
   <span id="updateText">Nova versão disponível</span>
   <div class="bar upd-prog hidden" id="updProgWrap"><i id="updProg"></i></div>
-  <button class="mini light" id="btnUpdateAction">Baixar</button>
-  <button class="mini light" id="btnUpdateDismiss" title="Depois">✕</button>
+  <button type="button" class="mini light" id="btnUpdateAction">Baixar</button>
+  <button type="button" class="mini light" id="btnUpdateDismiss" title="Depois" aria-label="Dispensar aviso de atualização">✕</button>
 </div>
 
 <main class="wrap">
@@ -63,11 +63,12 @@
     <div class="url-row">
       <div class="url-box">
         <span class="url-ico">🔗</span>
-        <input id="url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" />
-        <button class="mini" id="btnPaste" title="Colar da área de transferência">Colar</button>
-        <button class="mini" id="btnClear" title="Limpar">✕</button>
+        <label class="sr-only" for="url">Link do vídeo do YouTube</label>
+        <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" />
+        <button type="button" class="mini" id="btnPaste" title="Colar da área de transferência">Colar</button>
+        <button type="button" class="mini" id="btnClear" title="Limpar" aria-label="Limpar link">✕</button>
       </div>
-      <button class="btn primary big" id="btnAnalyze">Analisar</button>
+      <button type="button" class="btn primary big" id="btnAnalyze">Analisar</button>
     </div>
 
     <div class="batch-row">
@@ -77,6 +78,7 @@
     </div>
 
     <div class="batch-panel hidden" id="batchPanel">
+      <label class="sr-only" for="batchText">Vários links do YouTube, um por linha</label>
       <textarea id="batchText" rows="4" spellcheck="false" placeholder="Cole um link por linha (ou separados por vírgula):&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
       <div class="batch-actions">
         <span class="muted small" id="batchCount" aria-live="polite"></span>
@@ -97,7 +99,7 @@
           <button class="btn primary hidden" id="btnBatchDownload" type="button">Baixar todos</button>
         </span>
       </div>
-      <ul class="queue-list" id="queueList"></ul>
+      <ul class="queue-list" id="queueList" aria-label="Itens da fila de downloads"></ul>
     </div>
 
     <div class="preview hidden" id="preview">
@@ -120,33 +122,33 @@
       </div>
     </div>
 
-    <div class="seg" id="modeSeg">
-      <button data-mode="mp4" class="active">▣ Vídeo MP4</button>
-      <button data-mode="mp3">♪ Áudio MP3</button>
+    <div class="seg" id="modeSeg" role="group" aria-label="Formato do download">
+      <button type="button" data-mode="mp4" class="active" aria-pressed="true">▣ Vídeo MP4</button>
+      <button type="button" data-mode="mp3" aria-pressed="false">♪ Áudio MP3</button>
     </div>
 
     <div class="grid2">
       <div class="field full">
         <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio fundidos</span></label>
-        <div class="quals" id="quals">
-          <button data-q="best" class="active">Máxima<small class="qsz" data-sz="best"></small></button>
-          <button data-q="1080">1080p<small class="qsz" data-sz="1080"></small></button>
-          <button data-q="720">720p<small class="qsz" data-sz="720"></small></button>
-          <button data-q="480">480p<small class="qsz" data-sz="480"></small></button>
-          <button data-q="360">360p<small class="qsz" data-sz="360"></small></button>
+        <div class="quals" id="quals" role="group" aria-label="Qualidade do vídeo">
+          <button type="button" data-q="best" class="active" aria-pressed="true">Máxima<small class="qsz" data-sz="best"></small></button>
+          <button type="button" data-q="1080" aria-pressed="false">1080p<small class="qsz" data-sz="1080"></small></button>
+          <button type="button" data-q="720" aria-pressed="false">720p<small class="qsz" data-sz="720"></small></button>
+          <button type="button" data-q="480" aria-pressed="false">480p<small class="qsz" data-sz="480"></small></button>
+          <button type="button" data-q="360" aria-pressed="false">360p<small class="qsz" data-sz="360"></small></button>
         </div>
       </div>
     </div>
 
     <div class="field hidden" id="mp3Field">
       <label>Qualidade do MP3 <span class="hint">taxa de bits (maior = melhor e mais pesado)</span></label>
-      <div class="quals" id="mp3quals">
-        <button data-mq="320K" class="active">320 kbps<small class="qsz" data-msz="320"></small><em>máxima</em></button>
-        <button data-mq="256K">256 kbps<small class="qsz" data-msz="256"></small></button>
-        <button data-mq="192K">192 kbps<small class="qsz" data-msz="192"></small><em>recomendado</em></button>
-        <button data-mq="128K">128 kbps<small class="qsz" data-msz="128"></small></button>
-        <button data-mq="96K">96 kbps<small class="qsz" data-msz="96"></small></button>
-        <button data-mq="64K">64 kbps<small class="qsz" data-msz="64"></small><em>voz</em></button>
+      <div class="quals" id="mp3quals" role="group" aria-label="Qualidade do MP3">
+        <button type="button" data-mq="320K" class="active" aria-pressed="true">320 kbps<small class="qsz" data-msz="320"></small><em>máxima</em></button>
+        <button type="button" data-mq="256K" aria-pressed="false">256 kbps<small class="qsz" data-msz="256"></small></button>
+        <button type="button" data-mq="192K" aria-pressed="false">192 kbps<small class="qsz" data-msz="192"></small><em>recomendado</em></button>
+        <button type="button" data-mq="128K" aria-pressed="false">128 kbps<small class="qsz" data-msz="128"></small></button>
+        <button type="button" data-mq="96K" aria-pressed="false">96 kbps<small class="qsz" data-msz="96"></small></button>
+        <button type="button" data-mq="64K" aria-pressed="false">64 kbps<small class="qsz" data-msz="64"></small><em>voz</em></button>
       </div>
     </div>
 
@@ -158,25 +160,25 @@
 
     <div class="grid2">
       <div class="field">
-        <label>Nome do arquivo</label>
+        <label for="filename">Nome do arquivo</label>
         <div class="name-row">
           <input id="filename" placeholder="meu-video" spellcheck="false" />
           <span class="ext" id="extLabel">.mp4</span>
         </div>
       </div>
       <div class="field">
-        <label>Onde salvar</label>
+        <label for="folder">Onde salvar</label>
         <div class="folder-row">
           <input id="folder" readonly placeholder="Escolha uma pasta…" />
-          <button class="btn" id="btnFolder">Procurar…</button>
-          <button class="btn ghost" id="btnOpenFolder" title="Abrir pasta">⧉</button>
+          <button type="button" class="btn" id="btnFolder">Procurar…</button>
+          <button type="button" class="btn ghost" id="btnOpenFolder" title="Abrir pasta" aria-label="Abrir pasta de destino">⧉</button>
         </div>
       </div>
     </div>
 
     <div class="dl-zone">
-      <button class="btn primary xl" id="btnDownload">⬇ Baixar agora</button>
-      <button class="btn ghost hidden" id="btnCancel">Cancelar</button>
+      <button type="button" class="btn primary xl" id="btnDownload">⬇ Baixar agora</button>
+      <button type="button" class="btn ghost hidden" id="btnCancel">Cancelar</button>
     </div>
 
     <div class="progress hidden" id="progressBox">
@@ -185,7 +187,7 @@
         <span class="muted mono" id="speedLabel">— · ETA —</span>
         <span class="status-chip" id="statusChip">baixando</span>
       </div>
-      <div class="bar big"><i id="barDl"></i></div>
+      <div class="bar big" role="progressbar" aria-label="Progresso do download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="barDl"></i></div>
       <div class="dl-file mono hidden" id="dlFile"></div>
     </div>
     <div class="error hidden" id="dlError" aria-live="polite"></div>
@@ -193,12 +195,12 @@
   </section>
 
   <footer class="foot">
-    <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ verificar atualizações</button></span>
+    <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button type="button" class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ verificar atualizações</button></span>
     <span class="muted small">yt-dlp + ffmpeg · sem servidor próprio</span>
   </footer>
 </main>
 
-<div id="toasts"></div>
+<div id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script src="batch-links.js"></script>
 <script src="renderer.js"></script>
