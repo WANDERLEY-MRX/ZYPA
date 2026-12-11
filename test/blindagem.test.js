@@ -59,15 +59,16 @@ test('scrub remove caminho local do log', () => {
   assert.doesNotMatch(scrub('falhou em C:\\Users\\alguem\\Videos\\x.mp4'), /alguem/);
 });
 
-test('manifesto vencido é recusado; legado sem validade passa', () => {
+test('manifesto vencido ou sem validade é recusado (SC-03)', () => {
   const base = {
     version: '1.6.0', sha256: 'a'.repeat(64),
     url: 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.6.0/ZYPA-Setup-1.6.0.exe',
     signature: 'assinatura'
   };
   assert.throws(() => assertValidManifest({ ...base, expiresAt: '2020-01-01T00:00:00Z' }), /venceu/i);
-  assert.equal(assertValidManifest(base), true);
-  assert.equal(assertValidManifest({ ...base, expiresAt: '2999-01-01T00:00:00Z' }), true);
+  assert.throws(() => assertValidManifest(base), /validade/i);
+  assert.throws(() => assertValidManifest({ ...base, expiresAt: '2999-01-01T00:00:00Z' }), /longa demais/i);
+  assert.equal(assertValidManifest({ ...base, expiresAt: new Date(Date.now()+180*24*60*60*1000).toISOString() }), true);
 });
 
 test('fila tem teto de 1000 links', () => {

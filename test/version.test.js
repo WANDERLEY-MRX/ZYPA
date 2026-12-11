@@ -55,6 +55,7 @@ test('assertValidManifest rejeita campos inválidos', () => {
     url: 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.5.0/ZYPA-Setup-1.5.0.exe',
     sha256: 'b'.repeat(64),
     size: 123,
+    expiresAt: new Date(Date.now()+180*24*60*60*1000).toISOString(),
     signature: 'c2ln'
   };
   assert.equal(assertValidManifest(good), true);
@@ -70,7 +71,8 @@ test('assertValidManifest sem assinatura só passa para o assinador', () => {
     version: '1.6.0',
     url: 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.6.0/ZYPA-Setup-1.6.0.exe',
     sha256: 'b'.repeat(64),
-    size: 123
+    size: 123,
+    expiresAt: new Date(Date.now()+180*24*60*60*1000).toISOString()
   };
   // Regressão da release v1.6.0: sign-update validava exigindo a assinatura
   // que ele mesmo ainda ia gerar e o job publish falhava sempre.
