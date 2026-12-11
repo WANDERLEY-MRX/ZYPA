@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MODELO de Artifact Configuration do SignPath para o ZYPA.
+  Não é lido por nenhum código deste repositório: é o texto para colar no
+  painel do SignPath (Project -> Artifact Configurations) quando a conta
+  for aprovada. Passo a passo completo em docs/SIGNING.md.
+
+  O artefato enviado pelo GitHub Actions chega como um ZIP contendo os dois
+  .exe da release; cada pe-file abaixo recebe assinatura Authenticode.
+  Nota: isto assina o instalador (Setup) e o Portable por fora. O ZYPA.exe
+  de dentro do instalador NÃO é assinado por esta configuração — assinar o
+  executável interno exige um passo extra no build (ver docs/SIGNING.md).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="ZYPA-Setup-*.exe">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="ZYPA-Portable-*.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

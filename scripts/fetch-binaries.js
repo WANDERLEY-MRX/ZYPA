@@ -1,6 +1,7 @@
 // Baixa e valida os binários embutidos no instalador.
 // - yt-dlp.exe: release fixada + SHA-256 do SHA2-256SUMS oficial
-// - ffmpeg/ffprobe: build LGPL fixado + SHA-256 do zip
+// - ffmpeg/ffprobe: build LGPL fixado (FFmpeg-Builds/FFmpeg-Builds) +
+//   SHA-256 do zip E de cada exe extraído (pin em binaries.json)
 // Uso: node scripts/fetch-binaries.js
 const fs = require('fs');
 const path = require('path');
@@ -87,47 +88,89 @@ async function ensureYtDlp() {
   log('yt-dlp pronto');
 }
 
+// 🔒 Valida a listagem do zip ANTES de extrair (zip-slip / link plantado):
+// nenhuma entrada absoluta, com drive, com ".." ou com separador invertido
+// suspeito; teto de entradas. O zip já é pinado por hash — isto é defesa em
+// profundidade contra um zip pinado errado no futuro.
+function validateZipEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error('zip sem entradas');
+  }
+  if (entries.length > 500) throw new Error('zip com entradas demais: ' + entries.length);
+  for (const raw of entries) {
+    const name = String(raw || '');
+    if (!name || name.includes('\0')) throw new Error('entrada inválida no zip');
+    const norm = name.replace(/\\/g, '/');
+    if (norm.startsWith('/') || /^[a-zA-Z]:/.test(norm)) {
+      throw new Error('entrada absoluta no zip: ' + name);
+    }
+    if (norm.split('/').some((seg) => seg === '..')) {
+      throw new Error('entrada com path traversal no zip: ' + name);
+    }
+  }
+  return true;
+}
+
+function tarExePath() {
+  // tar.exe existe no Windows 10 1803+ e extrai zip sem PowerShell/ExecutionPolicy.
+  return process.platform === 'win32'
+    ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+    : 'tar';
+}
+
 async function ensureFfmpeg() {
   const ff = path.join(BIN, 'ffmpeg.exe');
   const fp = path.join(BIN, 'ffprobe.exe');
-  // 🔒 Só reaproveita exe existente se o marcador provar que ele saiu do zip
-  // com o hash pinado; senão baixa/extrai de novo (exe plantado não embarca).
-  const marker = path.join(BIN, '.ffmpeg-zip-sha256');
-  const markerOk = fs.existsSync(marker) &&
-    fs.readFileSync(marker, 'utf8').trim() === PINS.ffmpeg.sha256;
-  if (markerOk && fs.existsSync(ff) && fs.existsSync(fp)) { log('ffmpeg/ffprobe ok'); return; }
+  // 🔒 SC-01: exe existente só é reaproveitado se o SHA-256 DELE conferir com
+  // o pin. Nenhum marcador em disco dispensa a verificação (marcador antigo é
+  // removido: ele era plantável junto com exes falsos).
+  try { fs.rmSync(path.join(BIN, '.ffmpeg-zip-sha256'), { force: true }); } catch {}
+  if ((await verify(ff, PINS.ffmpeg.exeSha256)) &&
+      (await verify(fp, PINS.ffmpeg.ffprobeSha256))) {
+    log('ffmpeg/ffprobe ok (hash dos exes confere)');
+    return;
+  }
   if (!(await verify(FF_ZIP, PINS.ffmpeg.sha256))) {
     log('baixando ffmpeg LGPL', PINS.ffmpeg.version);
     await download(PINS.ffmpeg.url, FF_ZIP);
     if (!(await verify(FF_ZIP, PINS.ffmpeg.sha256))) throw new Error('SHA-256 do ffmpeg não confere');
   }
+  const tarExe = tarExePath();
+  const listing = execFileSync(tarExe, ['-tf', FF_ZIP], { encoding: 'utf8', windowsHide: true });
+  validateZipEntries(listing.split(/\r?\n/).filter(Boolean));
   log('extraindo ffmpeg');
   fs.rmSync(FF_TMP, { recursive: true, force: true });
   fs.mkdirSync(FF_TMP, { recursive: true });
-  // tar.exe existe no Windows 10 1803+ e extrai zip sem PowerShell/ExecutionPolicy.
-  const tarExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
   execFileSync(tarExe, ['-xf', FF_ZIP, '-C', FF_TMP], { stdio: 'inherit', windowsHide: true });
   const found = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/^(ffmpeg|ffprobe)\.exe$/i.test(e.name)) found.push({ name: e.name.toLowerCase(), p });
-    }
-  })(FF_TMP);
-  for (const f of found) fs.copyFileSync(f.p, path.join(BIN, f.name));
   const lic = [];
   (function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
+      // Symlink/junction dentro da extração nunca é copiado.
+      if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) walk(p);
+      else if (/^(ffmpeg|ffprobe)\.exe$/i.test(e.name)) found.push({ name: e.name.toLowerCase(), p });
       else if (/license|copying/i.test(e.name)) lic.push(p);
     }
   })(FF_TMP);
-  if (lic[0]) fs.copyFileSync(lic[0], path.join(BIN, 'ffmpeg-LICENSE.txt'));
+  for (const name of ['ffmpeg.exe', 'ffprobe.exe']) {
+    const matches = found.filter((f) => f.name === name);
+    if (matches.length !== 1) {
+      fs.rmSync(FF_TMP, { recursive: true, force: true });
+      throw new Error(`esperado exatamente 1 ${name} no zip, achei ${matches.length}`);
+    }
+  }
+  if (!lic[0]) throw new Error('licença do ffmpeg não encontrada no zip');
+  for (const f of found) fs.copyFileSync(f.p, path.join(BIN, f.name));
+  fs.copyFileSync(lic[0], path.join(BIN, 'ffmpeg-LICENSE.txt'));
   fs.rmSync(FF_TMP, { recursive: true, force: true });
-  if (!fs.existsSync(ff) || !fs.existsSync(fp)) throw new Error('ffmpeg.exe/ffprobe.exe não encontrados no zip');
-  fs.writeFileSync(marker, PINS.ffmpeg.sha256 + '\n');
+  // 🔒 Confere o hash dos exes DEPOIS de extrair/copiar; divergiu, apaga e falha.
+  if (!(await verify(ff, PINS.ffmpeg.exeSha256)) ||
+      !(await verify(fp, PINS.ffmpeg.ffprobeSha256))) {
+    for (const f of [ff, fp]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    throw new Error('SHA-256 do ffmpeg.exe/ffprobe.exe extraído não confere com o pin');
+  }
   log('ffmpeg/ffprobe prontos');
 }
 
@@ -138,7 +181,7 @@ async function main() {
   const manifest = {
     generatedAt: new Date().toISOString(),
     ytdlp: { version: PINS.ytdlp.version, url: PINS.ytdlp.url, sha256: PINS.ytdlp.sha256 },
-    ffmpeg: { version: PINS.ffmpeg.version, url: PINS.ffmpeg.url, sha256: PINS.ffmpeg.sha256, source: PINS.ffmpeg.source }
+    ffmpeg: { version: PINS.ffmpeg.version, url: PINS.ffmpeg.url, sha256: PINS.ffmpeg.sha256, exeSha256: PINS.ffmpeg.exeSha256, ffprobeSha256: PINS.ffmpeg.ffprobeSha256, source: PINS.ffmpeg.source }
   };
   fs.writeFileSync(path.join(BIN, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   const sizes = ['yt-dlp.exe', 'ffmpeg.exe', 'ffprobe.exe'].map(n => {
@@ -148,4 +191,7 @@ async function main() {
   log('pronto:', sizes.join(' · '));
 }
 
-main().catch(e => { console.error('[bin] ERRO:', e.message); process.exit(1); });
+if (require.main === module) {
+  main().catch(e => { console.error('[bin] ERRO:', e.message); process.exit(1); });
+}
+module.exports = { validateZipEntries, verify };

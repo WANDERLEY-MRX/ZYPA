@@ -1,0 +1,15 @@
+ZYPA
+Copyright 2026 Wanderley Serafim
+
+Este produto inclui componentes de terceiros, distribuídos sob suas
+próprias licenças:
+
+- yt-dlp (https://github.com/yt-dlp/yt-dlp) — Unlicense (domínio público).
+- FFmpeg (https://ffmpeg.org), build LGPL de FFmpeg-Builds
+  (https://github.com/FFmpeg-Builds/FFmpeg-Builds) — GNU Lesser General
+  Public License; texto em bin/ffmpeg-LICENSE.txt no pacote e código-fonte
+  disponível nos projetos acima. O FFmpeg é executado como processo
+  separado, sem linkagem com o código do ZYPA.
+- Fontes Inter e JetBrains Mono — SIL Open Font License 1.1.
+- Electron e dependências de build — licenças MIT/Apache-2.0 dos
+  respectivos projetos.

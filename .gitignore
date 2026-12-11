@@ -21,3 +21,19 @@ id_rsa*
 *.ppk
 *.keystore
 *.jks
+
+# Chave de assinatura de update e backups dela (nunca versionar)
+*.pem.bak-*
+*.key.bak-*
+*.bak
+*.bak-*
+*.backup
+*private-key*
+*signing-key*
+update-signing-key*
+.zypa/
+
+# Arte do instalador gerada no prebuild (scripts/make-installer-art.js)
+build/installerSidebar.bmp
+build/uninstallerSidebar.bmp
+build/installerHeader.bmp

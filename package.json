@@ -1,17 +1,17 @@
 {
   "name": "zypa",
   "productName": "ZYPA",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "ZYPA — Baixador moderno de vídeos e MP3 do YouTube",
   "main": "main.js",
   "author": "ZYPA",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "fetch:bin": "node scripts/fetch-binaries.js",
     "fetch:fonts": "node scripts/fetch-fonts.js",
-    "prebuild": "node scripts/fetch-binaries.js",
+    "prebuild": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js",
     "build": "electron-builder --win --x64 --publish never",
     "dist": "npm run build",
     "dist-portable": "electron-builder --win portable --x64 --publish never",
@@ -21,7 +21,8 @@
     "sign:update": "node scripts/sign-update.js",
     "release:patch": "npm version patch -m \"release v%s\" && git push --follow-tags",
     "release:minor": "npm version minor -m \"release v%s\" && git push --follow-tags",
-    "release:major": "npm version major -m \"release v%s\" && git push --follow-tags"
+    "release:major": "npm version major -m \"release v%s\" && git push --follow-tags",
+    "make-installer-art": "node scripts/make-installer-art.js"
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",
@@ -93,6 +94,10 @@
       "shortcutName": "ZYPA",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "include": "build/installer.nsh",
       "deleteAppDataOnUninstall": false,
       "displayLanguageSelector": false,
       "language": "1046",

@@ -66,16 +66,26 @@ O ZYPA é um app local, sem backend, sem login e sem telemetria.
 
 ### Binários
 
-- Versões e SHA-256 fixados em `scripts/binaries.json`.
-- `scripts/fetch-binaries.js` baixa somente HTTPS, valida o hash e extrai o zip
-  conferindo entradas contra path traversal.
+- Versões e SHA-256 fixados em `scripts/binaries.json` — do zip do ffmpeg
+  **e de cada exe** (`ffmpeg.exe`/`ffprobe.exe`).
+- `scripts/fetch-binaries.js` baixa somente HTTPS, confere o hash dos exes
+  existentes antes de reaproveitar (nenhum marcador em disco dispensa a
+  verificação), valida a listagem do zip contra path traversal antes de
+  extrair e confere o hash dos exes depois de extrair.
+- Fontes locais com SHA-256 pinado em `scripts/fetch-fonts.js`.
 - No runtime, o yt-dlp é validado por hash e por execução (`--version`) antes de
   substituir o binário embutido.
-- FFmpeg é build LGPL (BtbN), com a licença incluída no instalador.
+- FFmpeg é build LGPL do projeto FFmpeg-Builds (`FFmpeg-Builds/FFmpeg-Builds`, a URL pinada em `scripts/binaries.json`), com a licença incluída no instalador.
 
 ### Atualizações
 
 - Manifesto Ed25519; a chave pública está embutida no app.
+- Manifesto novo sempre traz `expiresAt` assinado (365 dias); o assinador
+  recusa assinar sem validade, vencido ou acima do teto de 400 dias.
+  Manifesto legado sem validade ainda é aceito pelo app (compatibilidade).
+- Release: tag só publica se o commit for ancestral da main; o job que
+  assina executa scripts da main, com o secret só nele; actions pinadas
+  por SHA; `npm audit --omit=dev` bloqueante no CI/release.
 - SHA-256 e tamanho do instalador conferidos após o download.
 - Versão, URL, hash, assinatura e tamanho validados antes de qualquer download.
 - `releases/latest/download/versao.json` é o único endereço consultado.
@@ -107,6 +117,34 @@ O ZYPA é um app local, sem backend, sem login e sem telemetria.
    atacante com esse nível de acesso já controla a sessão do usuário.
 6. **Conteúdo baixado.** O ZYPA não burla DRM, login, idade ou bloqueio regional.
    O uso deve respeitar direitos autorais e os Termos do YouTube.
+7. **Chave única de update, sem revogação/dual-key.** Se a chave privada
+   vazar ou for perdida, apps instalados só aceitam manifesto assinado por
+   ela: rotação exige publicar versão com a nova chave pública antes de
+   trocar o secret (ver `docs/ATUALIZACOES.md`), e quem nunca atualizar fica
+   no canal antigo. Dual-key com overlap é trabalho futuro, não feito.
+8. **Sem proveniência de build assinada.** `checksums.txt` vem da mesma
+   release que os instaladores; ele prova integridade contra corrupção/
+   troca parcial, não contra comprometimento da conta/release. Attestation
+   de proveniência e Authenticode seguem pendentes de decisão/custo.
+9. **E-mail pessoal do mantenedor no histórico público.** Todos os commits
+   humanos até aqui expõem o endereço como autor. Não é segredo nem chave,
+   mas é exposição permanente; histórico não será reescrito (quebraria
+   tags/releases e não desfaz coleta). Commits futuros: e-mail `noreply`
+   do GitHub (ver `CONTRIBUTING.md`).
+
+## Duplicações conhecidas (mantidas de propósito)
+
+- **Ícones (~364 KB cada):** `build/icon.ico` é idêntico a
+  `assets/icon-dark.ico`, mas os dois são referenciados: o primeiro pelo
+  electron-builder (instalador/janela do executável, `package.json`) e o
+  segundo pelo app em runtime (ícone da janela por tema, `main.js`, dentro
+  do asar via `assets/**`). Remover qualquer um quebra build ou runtime;
+  deduplicar exige mudar `package.json`/`main.js` juntos.
+- **Fontes (~710 KB repetidos):** os pesos da mesma família/subset são o
+  mesmo arquivo de fonte variável gravado uma vez por peso, e
+  `src/fonts/fonts.css` referencia cada arquivo. Deduplicar exige reescrever
+  o CSS para um `@font-face` variável por família/subset e revalidar a
+  interface; não foi feito nesta frente.
 
 ## Checklist antes de cada release
 

@@ -53,6 +53,8 @@ async function main() {
     const mb = fs.statSync(portable).size / 1048576;
     check(mb > 80, `portátil tem ${mb.toFixed(1)} MB`);
   }
+  if (fs.existsSync(setup)) check(hasMz(setup), 'instalador é um executável válido (MZ)');
+  if (fs.existsSync(portable)) check(hasMz(portable), 'portátil é um executável válido (MZ)');
 
   console.log('\n[2] App desempacotado');
   const exe = path.join(unpacked, 'ZYPA.exe');
@@ -70,10 +72,25 @@ async function main() {
     check(has(/^\/lib\/security\.js$/), 'lib/security.js dentro do asar');
     check(has(/^\/src\/index\.html$/), 'interface dentro do asar');
     check(has(/^\/src\/fonts\/inter-latin-400\.woff2$/), 'fontes locais dentro do asar');
+    check(has(/^\/src\/renderer\.js$/), 'renderer dentro do asar');
+    check(has(/^\/src\/styles\.css$/), 'estilos dentro do asar');
+    check(has(/^\/src\/fonts\/fonts\.css$/), 'CSS de fontes dentro do asar');
+    check(has(/^\/assets\/icon-dark\.ico$/), 'ícone escuro dentro do asar');
+    check(has(/^\/assets\/icon-light\.ico$/), 'ícone claro dentro do asar');
+    check(has(/^\/package\.json$/), 'package.json dentro do asar');
+    // Toda a lib/ do repo precisa estar no asar (arquivo esquecido = crash).
+    const libDir = path.join(ROOT, 'lib');
+    for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('.js'))) {
+      check(has(new RegExp('^/lib/' + name.replace('.', '\\.') + '$')), 'lib/' + name + ' dentro do asar');
+    }
     check(!has(/^\/node_modules\//), 'sem node_modules no asar');
     check(!has(/^\/bin\//), 'binários fora do asar');
     check(!has(/^\/scripts\//), 'scripts de build fora do asar');
-    check(!has(/\.map$/), 'sem source maps');
+    check(!has(/^\/test\//), 'testes fora do asar');
+    check(!has(/^\/docs\//), 'docs fora do asar');
+    check(!has(/^\/update\//), 'manifesto de update fora do asar');
+    check(!has(/\.(pem|key|p12|pfx|map)$/i), 'sem chave/source map no asar');
+    check(!has(/(^|\/)\.env(\.|$)/), 'sem .env no asar');
   }
 
   console.log('\n[3] Binários embutidos');
@@ -91,10 +108,15 @@ async function main() {
     check(hasMz(yt), 'yt-dlp.exe é um executável válido');
     check(sha256(yt) === pins.ytdlp.sha256, 'SHA-256 do yt-dlp confere com o pin');
   }
-  for (const [f, label] of [[ff, 'ffmpeg.exe'], [fp, 'ffprobe.exe']]) {
+  for (const [f, label, pin] of [
+    [ff, 'ffmpeg.exe', pins.ffmpeg.exeSha256],
+    [fp, 'ffprobe.exe', pins.ffmpeg.ffprobeSha256]
+  ]) {
     if (fs.existsSync(f)) {
       check(hasMz(f), label + ' é um executável válido');
       check(fs.statSync(f).size > 20 * 1048576, label + ' tem tamanho plausível');
+      // SC-01: hash do exe conferido, não só tamanho/MZ.
+      check(typeof pin === 'string' && sha256(f) === pin, 'SHA-256 do ' + label + ' confere com o pin');
     }
   }
   if (fs.existsSync(bin)) {
@@ -107,13 +129,18 @@ async function main() {
     try {
       const m = JSON.parse(fs.readFileSync(man, 'utf8'));
       check(m.ytdlp && m.ytdlp.version === pins.ytdlp.version, 'versão do yt-dlp registrada');
-      check(m.ffmpeg && m.ffmpeg.sha256 === pins.ffmpeg.sha256, 'versão do ffmpeg registrada');
+      check(m.ytdlp && m.ytdlp.sha256 === pins.ytdlp.sha256, 'hash do yt-dlp registrado');
+      check(m.ffmpeg && m.ffmpeg.sha256 === pins.ffmpeg.sha256, 'hash do zip do ffmpeg registrado');
+      check(m.ffmpeg && m.ffmpeg.exeSha256 === pins.ffmpeg.exeSha256, 'hash do ffmpeg.exe registrado');
+      check(m.ffmpeg && m.ffmpeg.ffprobeSha256 === pins.ffmpeg.ffprobeSha256, 'hash do ffprobe.exe registrado');
+      check(m.ffmpeg && m.ffmpeg.source === pins.ffmpeg.source, 'origem do ffmpeg registrada');
     } catch {
       fail('manifest.json inválido');
     }
   }
 
   console.log('\n[4] Fuses');
+  if (!fs.existsSync(exe)) fail('ZYPA.exe ausente: fuses não verificados');
   if (fs.existsSync(exe)) {
     const wire = await getCurrentFuseWire(exe);
     const want = {
@@ -147,6 +174,21 @@ async function main() {
       check(fs.existsSync(setup) && m.size === fs.statSync(setup).size, 'tamanho do instalador confere');
       check(typeof m.signature === 'string' && m.signature.length > 40, 'manifesto assinado');
       check(verifyManifestSignature(m, publicKey), 'assinatura Ed25519 confere com a chave embutida');
+      const exp = Date.parse(m.expiresAt || '');
+      check(Number.isFinite(exp) && exp > Date.now(), 'manifesto com expiresAt válido e no futuro');
+      check(Number.isFinite(exp) && exp - Date.now() <= 400 * 24 * 60 * 60 * 1000,
+        'expiresAt dentro do teto de 400 dias');
+      check(m.url === 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v' + version +
+        '/ZYPA-Setup-' + version + '.exe', 'URL do instalador é a exata da release');
+      if (fs.existsSync(portable)) {
+        check(!!m.portable, 'manifesto traz dados do portátil');
+        if (m.portable) {
+          check(m.portable.sha256 === sha256(portable), 'SHA-256 do portátil confere');
+          check(m.portable.size === fs.statSync(portable).size, 'tamanho do portátil confere');
+          check(m.portable.url === 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v' +
+            version + '/ZYPA-Portable-' + version + '.exe', 'URL do portátil é a exata da release');
+        }
+      }
       try {
         assertAllowedDownloadUrl(m.url);
         ok('URL do instalador usa host permitido');
@@ -157,7 +199,9 @@ async function main() {
       fail('dist/versao.json inválido');
     }
   } else if (process.env.ZYPA_VERIFY_SKIP_MANIFEST === '1') {
-    console.log('  (manifesto será gerado/assinado no job de publicação)');
+    // Só o job de build do CI usa isto (o manifesto nasce no publish, que
+    // confere assinatura/hash de novo). Fora do CI, não pule.
+    console.log('  AVISO: manifesto NÃO verificado (ZYPA_VERIFY_SKIP_MANIFEST=1)');
   } else {
     fail('dist/versao.json ausente — rode npm run make:manifest + sign:update antes de publicar');
   }
@@ -173,8 +217,12 @@ async function main() {
   if (fs.existsSync(updateFile)) {
     lines.push(`${sha256(updateFile)}  versao.json`);
   }
-  fs.writeFileSync(path.join(dist, 'checksums.txt'), lines.join('\n') + '\n');
-  ok('dist/checksums.txt gerado');
+  if (lines.length && fs.existsSync(dist)) {
+    fs.writeFileSync(path.join(dist, 'checksums.txt'), lines.join('\n') + '\n');
+    ok('dist/checksums.txt gerado');
+  } else {
+    fail('sem artefatos para gerar checksums.txt');
+  }
 
   console.log('');
   if (failures) {

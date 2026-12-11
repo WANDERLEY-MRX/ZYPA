@@ -92,7 +92,8 @@ bin/                 binários baixados (não vão para o Git)
 - Manifesto de atualização assinado com Ed25519.
 - Downloads de binários conferidos por SHA-256 antes de executar.
 
-Detalhes em [docs/SEGURANCA.md](docs/SEGURANCA.md).
+Detalhes em [docs/SEGURANCA.md](docs/SEGURANCA.md). Para reportar uma
+vulnerabilidade, veja [SECURITY.md](SECURITY.md).
 
 ## Atualizações
 
@@ -122,13 +123,26 @@ O manifesto é assinado e o instalador é conferido por SHA-256. Veja
 - O projeto Neon criado no início **não é usado** pelo app (ele é 100% local);
   está reservado/sem uso até decisão do mantenedor.
 
+## Privacidade do mantenedor (histórico do repo)
+
+Este repositório é público e o e-mail de autor dos commits humanos feitos
+até aqui — **todos eles, incluindo o mais recente e a tag da primeira
+release** — é o e-mail pessoal do mantenedor, visível para qualquer pessoa
+e para coletores. Não é um vazamento de senha nem de chave, mas é exposição
+real e permanente do endereço: apagar daqui não desfaz coletas já feitas, e
+reescrever o histórico quebraria tags/releases publicadas. A decisão
+registrada é não reescrever; commits futuros devem usar o e-mail `noreply`
+do GitHub (passo a passo em [CONTRIBUTING.md](CONTRIBUTING.md)).
+
 ## Licença e créditos
 
-O código do ZYPA é distribuído sem licença aberta (`UNLICENSED`). Os componentes
-de terceiros mantêm suas licenças:
+Copyright 2026 Wanderley Serafim.
+
+O código do ZYPA é licenciado sob a [Apache License 2.0](LICENSE). Os componentes
+de terceiros embutidos mantêm suas próprias licenças (ver [NOTICE](NOTICE)):
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense.
-- [FFmpeg](https://github.com/BtbN/FFmpeg-Builds) — build LGPL; licença em `bin/ffmpeg-LICENSE.txt`.
+- [FFmpeg](https://github.com/FFmpeg-Builds/FFmpeg-Builds) — build LGPL pinado por SHA-256 (zip e cada exe) em `scripts/binaries.json`; licença em `bin/ffmpeg-LICENSE.txt`.
 - [Inter](https://rsms.me/inter/) e [JetBrains Mono](https://www.jetbrains.com/lp/mono/) — SIL Open Font License.
 
 Baixe apenas conteúdo que você tem direito de baixar. O ZYPA não contorna DRM,

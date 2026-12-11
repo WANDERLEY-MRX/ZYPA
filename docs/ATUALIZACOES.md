@@ -27,8 +27,9 @@ O script grava a chave privada em `~/.zypa/update-signing-key.pem` e atualiza
 `lib/update-pubkey.js`. Depois, copie o conteúdo do `.pem` para o secret
 `ZYPA_UPDATE_PRIVATE_KEY` no GitHub (Settings → Secrets and variables → Actions).
 
-> Nunca comite a chave privada. `.gitignore` bloqueia `*.pem`, mas confira antes
-> de cada push.
+> Nunca comite a chave privada. `.gitignore` bloqueia `*.pem`, `*.key`,
+> backups (`*.pem.bak-*`) e padrões de chave de assinatura, mas confira
+> antes de cada push.
 
 ## Assinar um release
 
@@ -50,6 +51,8 @@ O manifesto tem este formato:
   "url": "https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.5.0/ZYPA-Setup-1.5.0.exe",
   "sha256": "…64 caracteres hex…",
   "size": 123456789,
+  "expiresAt": "2027-12-10T00:00:00.000Z",
+  "portable": { "url": "…/ZYPA-Portable-1.5.0.exe", "sha256": "…", "size": 123456789 },
   "signature": "…base64…"
 }
 ```
@@ -88,8 +91,10 @@ chave. Todas as actions são fixadas por SHA completo.
 
 1. Rode `npm version minor` (ou `patch`/`major`) e envie a tag:
    `git push --follow-tags`.
-2. O mesmo workflow roda, conferindo que a tag bate com o `package.json`,
-   e publica os quatro arquivos na release.
+2. O mesmo workflow roda, conferindo que a tag bate com o `package.json`
+   **e que o commit da tag é ancestral da main** (tag fora da main não
+   publica nem executa código com o secret; o job de assinatura usa os
+   scripts da main), e publica os quatro arquivos na release.
 
 Arquivos de cada release:
 
@@ -99,9 +104,13 @@ Arquivos de cada release:
   `releases/latest/download/versao.json` depende desse nome exato)
 - `checksums.txt` (SHA-256 dos arquivos)
 
-O manifesto traz validade assinada (`expiresAt`, 180 dias) e o hash do
-portátil; o app recusa manifesto vencido, de outro repositório ou com
-versão menor que a maior já vista.
+O manifesto traz validade assinada (`expiresAt`, 365 dias — o assinador
+recusa gerar manifesto sem validade ou acima do teto de 400 dias) e o hash
+do portátil; o app recusa manifesto vencido, de outro repositório ou com
+versão menor que a maior já vista. Se passar um ano sem release nova, o
+manifesto da última release vence e o canal para de oferecer atualização:
+publique uma release (nem que seja só para renovar o manifesto) antes
+disso.
 
 ## Rotação de chave
 

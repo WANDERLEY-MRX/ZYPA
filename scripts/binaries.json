@@ -8,6 +8,8 @@
     "version": "2026-12-09-lgpl (N-129746-g840e827cc0)",
     "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-09-12-43/ffmpeg-N-129746-g840e827cc0-win64-lgpl.zip",
     "sha256": "ceb2121d13af08113611a574082f0984f36d6982b48fb16329be9c502c47e1e2",
-    "source": "https://github.com/BtbN/FFmpeg-Builds"
+    "exeSha256": "3d913de38f0fb8f6145f1da70231346f170eac351e7eccc9d698b66ff6715ce5",
+    "ffprobeSha256": "733faaba0e3851e88daca2b704da4a11a2f361cb12f011114a83d6d29414aadb",
+    "source": "https://github.com/FFmpeg-Builds/FFmpeg-Builds"
   }
 }

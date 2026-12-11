@@ -1,4 +1,39 @@
-# Auditoria de segurança — ZYPA 1.5.0
+# Auditoria de segurança — ZYPA
+
+## Auditoria total — 2026-12-10 (referência atual)
+
+A referência vigente é a **auditoria total de 2026-12-10** sobre a main
+`1a59bd5` (blindagem v4.0.0, perfil STANDARD, caça por cobertura +
+verificação adversarial independente; relatório e achados completos ficam
+fora do repo, com o mantenedor). Ela cobre runtime, supply chain, release
+e repositório — não só a versão 1.5.0 auditada abaixo.
+
+Achados de supply chain/release dessa auditoria e o tratamento nesta
+frente:
+
+| Achado | Tratamento |
+|---|---|
+| SC-01 marcador do ffmpeg plantável dispensava hash no build local | Hash SHA-256 pinado de `ffmpeg.exe` e `ffprobe.exe` em `scripts/binaries.json`, conferido sempre em `fetch-binaries.js` (marcador removido) e no `verify-build.js` |
+| SC-17 proveniência do ffmpeg divergente (docs creditavam BtbN, URL é FFmpeg-Builds) | Fonte única e real: `FFmpeg-Builds/FFmpeg-Builds` em `binaries.json`, README e SEGURANCA |
+| Extração do zip do build sem validar listagem | `validateZipEntries` confere a listagem (zip-slip/absoluto/drive) antes de extrair; exatamente 1 exe de cada; hash pós-extração |
+| SC-07 publish executava código da ref com o secret | Tag só publica se ancestral da main; job publish faz checkout da main para assinar; secret só nesse job |
+| SC-15 CI sem `npm audit`; merge Dependabot publica release | Audit de produção bloqueante no CI e no release (completo dev como aviso); bump de action não gera release (`.github/**` fora dos paths), bump npm gera de propósito e está documentado |
+| SC-16 backup de chave fora do `.gitignore`; ACL Windows | Padrões de backup/chave no `.gitignore`; `generate-update-key.js` restringe ACL via `icacls` no Windows |
+| SC-18 menores de supply chain | Fontes com SHA-256 pinado em `fetch-fonts.js`; `next-version.js` ignora tag futura envenenada |
+| verify-build com buracos | Hash dos exes, MZ dos instaladores, cobertura do asar (toda a `lib/`, ícones, sem chave/`.env`/testes), manifesto completo (expiresAt, portátil, URLs exatas), fuses sem pulo silencioso |
+| Manifesto sem `expiresAt` aceito / validade de 180 dias mata o canal | `make:manifest` sempre gera `expiresAt` (365 dias); `sign:update` recusa assinar sem validade, vencido ou acima do teto de 400 dias |
+| E-mail pessoal exposto subestimado nos docs | README/CONTRIBUTING corrigidos: todos os commits humanos até aqui, incluindo HEAD; noreply daqui em diante |
+| Sem SECURITY.md | Criado (reporte privado pelo GitHub, sem promessa de SLA) |
+
+Residuais que continuam decisão do mantenedor (não corrigidos aqui):
+sem Authenticode/proveniência de build assinada (SC-08), chave única de
+update sem dual-key/revogação (SC-09), licença Apache-2.0 aplicada em 2026-12-10 (decisão do dono),
+histórico de e-mail não reescrito, duplicações de ícone/fontes mantidas
+porque ambas as cópias são referenciadas (ver `docs/SEGURANCA.md`).
+
+---
+
+## Auditoria da 1.5.0 (histórico)
 
 Escopo: app Electron para Windows 10/11 x64, sem backend. Data: 10/12/2026.
 Perfil: blindagem STANDARD (AppSec + Zero-Trust), revisão de código e build.
