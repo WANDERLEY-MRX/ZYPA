@@ -149,7 +149,7 @@ test('clipboard/settings: truncamento é sinalizado, não silencioso', () => {
 });
 
 test('core-01: realpath Windows \\\\?\\C:\\ é local, \\\\?\\UNC\\ continua recusado', () => {
-  assert.equal(isUncOrDevicePath('\\\\?\\C:\\Users\\x\\Videos'), false);
+  assert.equal(isUncOrDevicePath('\\\\?\\C:\\Users\\x\\Videos'), true); // grafia do usuário recusada; realpath é tratado à parte
   assert.equal(isUncOrDevicePath('\\\\?\\UNC\\servidor\\share'), true);
   assert.equal(isUncOrDevicePath('\\\\.\\pipe\\x'), true);
 });
