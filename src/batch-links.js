@@ -111,7 +111,14 @@
       out.truncated++;
     }
     const seen = new Set();
-    const tokens = String(text == null ? '' : text).split(/[\s,;]+/).filter(Boolean);
+    // Extrai candidatos de URL de dentro do texto colado (markdown, prosa
+    // ao redor, "olha:https://..."): só o que parece link é token; prosa
+    // comum não infla o contador de inválidos.
+    const rawText = String(text == null ? '' : text);
+    const urlCandidates = rawText.match(/(?<![\w.-])(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s<>"',;]*/gi) || [];
+    const tokens = urlCandidates.length
+      ? urlCandidates
+      : rawText.split(/[\s,;]+/).filter(Boolean);
     for (const token of tokens) {
       // saída antecipada: fila cheia não reparseia o resto (core-14)
       if (out.links.length >= MAX_LINKS) { out.truncated++; break; }

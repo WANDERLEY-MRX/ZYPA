@@ -18,6 +18,11 @@
   --update-line:#767676;
   --radius:18px; --radius-s:12px;
   --shadow:0 20px 60px rgba(0,0,0,.55);
+  /* Movimento (emilkowalski/skills): curvas fortes, nada de ease-in em UI.
+     ease-out = entra/sai e responde; ease-in-out = move/morfa na tela;
+     progresso constante = linear; hover/cor = ease. UI sempre < 300ms. */
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out:cubic-bezier(0.77,0,0.175,1);
 }
 :root[data-theme="light"]{
   color-scheme:light;
@@ -35,7 +40,7 @@ html,body{margin:0;padding:0}
 body{
   font-family:'Inter',system-ui,sans-serif;
   background:var(--bg); color:var(--txt);
-  min-height:100vh; transition:background .3s,color .3s;
+  min-height:100vh; transition:background-color 240ms ease,color 240ms ease;
 }
 #bg-grid{
   position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.5;
@@ -77,7 +82,9 @@ input:-webkit-autofill, textarea:-webkit-autofill{
 .theme-switch button{
   border:0; background:transparent; color:var(--muted);
   font-size:12px; font-weight:600; padding:6px 12px; border-radius:999px; cursor:pointer;
+  transition:background-color 160ms ease,color 160ms ease,transform 140ms var(--ease-out);
 }
+.theme-switch button:active{transform:scale(.97)}
 .theme-switch button.active{background:var(--txt); color:var(--bg)}
 
 /* LAYOUT */
@@ -95,8 +102,30 @@ input:-webkit-autofill, textarea:-webkit-autofill{
 }
 .card-head p{margin:6px 0 0; font-size:13px}
 
-.bar{height:6px; background:var(--line-strong); border-radius:99px; overflow:hidden; margin:8px 0 5px}
-.bar i{display:block; height:100%; width:0%; background:var(--txt); border-radius:99px; transition:width .2s}
+/* Progresso: scaleX (composite-only), nunca width — animar width força
+   layout+paint a cada evento do yt-dlp (animation-performance). O renderer
+   escreve transform direto no preenchimento, sem variável herdada do pai.
+   220ms linear: movimento constante pede linear (animate); curto o bastante
+   para o número e a barra nunca discordarem por muito tempo. */
+.bar{position:relative; height:6px; background:var(--line-strong); border-radius:99px; overflow:hidden; margin:8px 0 5px}
+.bar i{
+  display:block; height:100%; width:100%; background:var(--txt); border-radius:99px;
+  transform:scaleX(0); transform-origin:left center;
+  transition:transform 220ms linear;
+}
+/* Brilho que atravessa a trilha = "trabalhando sem % confiável" (analisando,
+   retry) ou "convertendo" (ffmpeg não reporta %). Só transform/opacity,
+   decorativo: nenhum texto mora sobre a barra, contraste intacto. */
+.bar::after{
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:linear-gradient(100deg,transparent 20%,color-mix(in srgb,var(--txt) 35%,transparent) 50%,transparent 80%);
+  transform:translateX(-100%);
+}
+.bar.converting::after,.bar.indeterminate::after{opacity:1; animation:bar-shimmer 1.15s linear infinite}
+@keyframes bar-shimmer{to{transform:translateX(100%)}}
+/* Indeterminado: preenchimento parcial fixo + brilho; o renderer tira o
+   aria-valuenow (progressbar sem valor = indeterminado p/ leitor de tela). */
+.bar.indeterminate i{transform:scaleX(.35)!important}
 .bar.big{height:10px}
 
 /* BOOT (tela de abertura) */
@@ -104,16 +133,18 @@ input:-webkit-autofill, textarea:-webkit-autofill{
   position:fixed; inset:0; z-index:50;
   background:var(--bg);
   display:flex; align-items:center; justify-content:center;
-  transition:opacity .45s ease;
+  transition:opacity 300ms var(--ease-out);
 }
 #boot.done{opacity:0; pointer-events:none}
 .boot-box{display:flex; flex-direction:column; align-items:center; gap:10px; width:min(340px, 86vw); text-align:center}
-.boot-logo{width:76px; height:76px; border-radius:22px; font-size:44px; animation:bootpop .6s ease}
-@keyframes bootpop{from{transform:scale(.7); opacity:0}}
+/* Entrada rara (1x por abertura): pode ter um respiro, mas nunca de scale(0)
+   nem perto disso — .94 + opacity, 280ms ease-out. */
+.boot-logo{width:76px; height:76px; border-radius:22px; font-size:44px; animation:bootpop 280ms var(--ease-out)}
+@keyframes bootpop{from{transform:scale(.94); opacity:0}}
 .boot-box h1{margin:6px 0 0; font-size:30px; letter-spacing:10px; font-weight:900; text-indent:10px}
 .boot-box p{margin:0; font-size:13px}
 .boot-bar{width:100%; height:8px; margin:10px 0 2px}
-.boot-fill-start{width:3%}
+.boot-fill-start{transform:scaleX(.03)}
 #bootPct{min-height:16px}
 #btnBootRetry{margin-top:8px}
 
@@ -121,12 +152,19 @@ input:-webkit-autofill, textarea:-webkit-autofill{
 .btn{
   border:1px solid var(--line-strong); background:var(--card2); color:var(--txt);
   border-radius:12px; padding:10px 18px; font-weight:700; font-size:13px;
-  cursor:pointer; transition:.18s; white-space:nowrap;
+  cursor:pointer; white-space:nowrap;
+  transition:transform 150ms var(--ease-out),background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease;
 }
-.btn:hover{transform:translateY(-1px); border-color:var(--muted)}
-.btn:active{transform:translateY(0)}
+/* Hover com movimento só onde hover existe de verdade (toque dispara hover
+   falso no tap). Cor/borda podem mudar em qualquer ponteiro. */
+.btn:hover{border-color:var(--muted)}
+@media (hover:hover) and (pointer:fine){
+  .btn:hover{transform:translateY(-1px)}
+  .btn.primary:hover{opacity:.88}
+}
+/* Press feedback: o botão confirma o toque na hora (scale .97, 150ms). */
+.btn:active{transform:scale(.97)}
 .btn.primary{background:var(--txt); color:var(--bg); border-color:var(--txt)}
-.btn.primary:hover{opacity:.88}
 .btn.ghost{background:transparent}
 .btn.big{padding:13px 22px; font-size:14px}
 .btn.xl{padding:15px 34px; font-size:15px; border-radius:14px; flex:1}
@@ -138,13 +176,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .url-box{
   flex:1; display:flex; align-items:center; gap:8px;
   border:1px solid var(--line-strong); border-radius:14px; padding:6px 6px 6px 14px;
-  background:var(--bg); transition:.2s;
+  background:var(--bg); transition:border-color 160ms ease,box-shadow 160ms ease;
 }
 .url-box:focus-within{border-color:var(--txt); box-shadow:0 0 0 3px color-mix(in srgb, var(--txt) 45%, transparent)}
 .url-ico{font-size:16px}
 .url-box input{flex:1; border:0; outline:0; background:transparent; color:var(--txt); font-size:14px; font-family:'JetBrains Mono',monospace}
-.mini{border:1px solid var(--line-strong); background:var(--card2); color:var(--muted); border-radius:9px; font-size:11px; font-weight:700; padding:7px 11px; cursor:pointer}
+.mini{border:1px solid var(--line-strong); background:var(--card2); color:var(--muted); border-radius:9px; font-size:11px; font-weight:700; padding:7px 11px; cursor:pointer; transition:transform 140ms var(--ease-out),border-color 160ms ease,color 160ms ease,opacity 160ms ease}
 .mini:hover{color:var(--txt); border-color:var(--muted)}
+.mini:active{transform:scale(.97)}
 
 /* BATCH / FILA */
 .batch-row{display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:10px}
@@ -162,7 +201,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .queue-head strong{font-size:14px}
 .queue-btns{margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .queue-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
-.queue-item{display:flex; gap:12px; align-items:center; border:1px solid var(--line-strong); border-radius:12px; padding:9px 12px; background:var(--bg)}
+.queue-item{display:flex; gap:12px; align-items:center; border:1px solid var(--line-strong); border-radius:12px; padding:9px 12px; background:var(--bg); transition:border-color 200ms ease,opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
 .queue-thumb{width:72px; height:40px; object-fit:cover; border-radius:8px; background:var(--card2); flex-shrink:0}
 .queue-num{font-size:11px; font-weight:800; background:var(--card2); border:1px solid var(--line-strong); color:var(--muted); width:24px; height:24px; border-radius:8px; display:grid; place-items:center; flex-shrink:0}
 .queue-main{flex:1; min-width:0}
@@ -170,10 +209,25 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .queue-sub{display:block; font-size:11px; font-family:'JetBrains Mono',monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
 .queue-bar{margin:7px 0 0}
 .queue-item.working{border-color:var(--muted)}
-.qchip{font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; border:1px solid var(--line-strong); color:var(--muted); padding:4px 10px; border-radius:99px; white-space:nowrap; flex-shrink:0}
-.qchip.working{color:var(--bg); background:var(--txt); border-color:var(--txt)}
+.queue-item.is-error{border-color:var(--error-line)}
+/* Entrada SÓ de item novo (renderer marca no máximo 8 por colagem, com
+   atrasos não-uniformes via --enter-delay no próprio item): fila de 1000
+   nunca anima 1000 nós, item restaurado/removido não re-anima.
+   Saída mais rápida que a entrada: quem removeu já decidiu. */
+.queue-item.queue-enter{animation:queue-enter 240ms var(--ease-out) both; animation-delay:var(--enter-delay,0ms)}
+@keyframes queue-enter{from{opacity:0; transform:translateY(6px) scale(.99)}}
+.queue-item.queue-exit{opacity:0; transform:translateX(12px) scale(.99)}
+/* Chip: cor transiciona (sem piscar na troca de estado); o texto diz o
+   estado, a cor só confirma. Nenhuma cor nova — tokens AA já validados. */
+.qchip{font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; border:1px solid var(--line-strong); color:var(--muted); padding:4px 10px; border-radius:99px; white-space:nowrap; flex-shrink:0; font-variant-numeric:tabular-nums; transition:background-color 200ms ease,color 200ms ease,border-color 200ms ease}
+.qchip.working,.qchip.analyzing,.qchip.retrying{color:var(--bg); background:var(--txt); border-color:var(--txt)}
 .qchip.done{color:var(--bg); background:var(--txt); border-color:var(--txt)}
 .qchip.error{color:var(--error-txt); border-color:var(--error-line)}
+.qchip.canceled{color:var(--muted); border-color:var(--line-strong)}
+/* Pop só na TROCA de estado (renderer), nunca a cada %: scale sem opacity
+   para o texto do chip não perder contraste no meio do movimento. */
+.chip-pop{animation:chip-pop 180ms var(--ease-out)}
+@keyframes chip-pop{from{transform:scale(.94)}}
 .queue-tools{display:flex; gap:6px; flex-shrink:0}
 @media(max-width:640px){.queue-item{flex-wrap:wrap}}
 
@@ -190,7 +244,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 
 /* OPTIONS */
 .seg{display:flex; background:var(--bg); border:1px solid var(--line-strong); border-radius:14px; padding:4px; gap:4px; margin-bottom:18px}
-.seg button{flex:1; border:0; background:transparent; color:var(--muted); font-weight:800; font-size:14px; padding:12px; border-radius:10px; cursor:pointer; transition:.18s}
+.seg button{flex:1; border:0; background:transparent; color:var(--muted); font-weight:800; font-size:14px; padding:12px; border-radius:10px; cursor:pointer; transition:background-color 180ms ease,color 180ms ease,transform 140ms var(--ease-out)}
+.seg button:active{transform:scale(.98)}
 .seg button.active{background:var(--txt); color:var(--bg)}
 .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px}
 .grid2 .field.full{grid-column:1 / -1}
@@ -212,10 +267,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .field label{display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin-bottom:8px}
 .field .hint{font-weight:400; text-transform:none; letter-spacing:0}
 .quals{display:flex; gap:7px; flex-wrap:wrap}
-.quals button{border:1px solid var(--line-strong); background:var(--bg); color:var(--muted); font-weight:700; font-size:13px; padding:9px 14px; border-radius:10px; cursor:pointer}
+.quals button{border:1px solid var(--line-strong); background:var(--bg); color:var(--muted); font-weight:700; font-size:13px; padding:9px 14px; border-radius:10px; cursor:pointer; transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease,transform 140ms var(--ease-out),opacity 160ms ease}
+.quals button:active{transform:scale(.97)}
 .quals button.active{background:var(--txt); color:var(--bg); border-color:var(--txt)}
 .quals button:disabled{opacity:.55}
-.name-row{display:flex; gap:0; border:1px solid var(--line-strong); border-radius:12px; overflow:hidden; background:var(--bg)}
+.name-row{display:flex; gap:0; border:1px solid var(--line-strong); border-radius:12px; overflow:hidden; background:var(--bg); transition:border-color 160ms ease,box-shadow 160ms ease}
 .name-row:focus-within{border-color:var(--txt); box-shadow:0 0 0 3px color-mix(in srgb, var(--txt) 45%, transparent)}
 .name-row input{flex:1; border:0; outline:0; background:transparent; color:var(--txt); padding:12px 14px; font-size:14px; min-width:0}
 .ext{background:var(--card2); color:var(--muted); font-family:'JetBrains Mono',monospace; font-size:13px; display:grid; place-items:center; padding:0 14px; border-left:1px solid var(--line-strong)}
@@ -225,7 +281,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .progress{margin-top:16px; border:1px solid var(--line-strong); border-radius:14px; padding:16px; background:var(--bg)}
 .progress-top{display:flex; align-items:center; gap:12px; margin-bottom:10px}
 .progress-top strong{font-size:22px; font-weight:900; letter-spacing:-1px}
-.status-chip{margin-left:auto; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; border:1px solid var(--line-strong); padding:4px 12px; border-radius:99px}
+/* Número que muda o tempo todo não pode dançar: dígitos tabulares no %,
+   velocidade/ETA e subtexto da fila. O número em si não anima — é dado
+   sendo lido, movimento ali só atrapalha (find-animation-opportunities). */
+#pctLabel,#speedLabel,#bootPct,.queue-sub,.queue-num{font-variant-numeric:tabular-nums}
+.status-chip{margin-left:auto; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; border:1px solid var(--line-strong); padding:4px 12px; border-radius:99px; transition:background-color 200ms ease,color 200ms ease,border-color 200ms ease}
+.status-chip[data-state="analyzing"],.status-chip[data-state="downloading"],.status-chip[data-state="converting"],.status-chip[data-state="retrying"],.status-chip[data-state="done"]{color:var(--bg); background:var(--txt); border-color:var(--txt)}
+.status-chip[data-state="error"]{color:var(--error-txt); border-color:var(--error-line)}
+.status-chip[data-state="canceled"]{color:var(--muted)}
 .dl-file{margin-top:9px; font-size:11px; color:var(--muted); word-break:break-all}
 .foot{display:flex; justify-content:space-between; padding:6px 4px}
 
@@ -238,6 +301,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
   border-radius:0 0 14px 14px;
   font-size:13px; font-weight:600;
   box-shadow:var(--shadow);
+  transition:opacity 240ms var(--ease-out),transform 240ms var(--ease-out);
+  @starting-style{opacity:0; transform:translateY(-8px)}
 }
 .upd-ico{font-weight:900}
 .upd-prog{flex:1; background:var(--update-line); margin:0}
@@ -249,10 +314,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .linklike{border:0; background:none; padding:0; cursor:pointer; font:inherit; color:inherit; text-decoration:underline; text-underline-offset:2px}
 .linklike:hover{color:var(--txt)}
 
-/* TOASTS */
+/* TOASTS: transition (interruptível), não keyframes — toast pode nascer em
+   rajada e keyframe reinicia do zero. Entra de baixo (de onde sai), 260ms;
+   sai em 180ms pelo mesmo caminho. */
 #toasts{position:fixed; bottom:22px; right:22px; display:flex; flex-direction:column; gap:10px; z-index:99}
-.toast{background:var(--txt); color:var(--bg); font-size:13px; font-weight:600; padding:13px 18px; border-radius:13px; box-shadow:var(--shadow); animation:slide .25s ease}
-@keyframes slide{from{transform:translateX(30px); opacity:0}}
+.toast{
+  background:var(--txt); color:var(--bg); font-size:13px; font-weight:600;
+  padding:13px 18px; border-radius:13px; box-shadow:var(--shadow);
+  transition:opacity 260ms var(--ease-out),transform 260ms var(--ease-out);
+  @starting-style{opacity:0; transform:translateY(10px) scale(.97)}
+}
+.toast.toast-out{opacity:0; transform:translateY(6px) scale(.98); transition-duration:180ms}
 
 /* ===== frente B: acessibilidade, fila grande, erro detalhado ===== */
 .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
@@ -267,6 +339,27 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .bar.converting i{animation:converting 1.2s ease-in-out infinite alternate}
 @keyframes converting{from{opacity:.7} to{opacity:1}}
 .mini:disabled{opacity:.55; cursor:not-allowed}
+
+/* ===== frente F: entradas que antes teleportavam =====
+   Painel/preview/progresso/alerta saem de .hidden (display:none): a entrada
+   é @starting-style + transition, sem JS e sem atrasar nada — o conteúdo já
+   nasce clicável/legível, só chega com 6px de respiro. Uma entrada por
+   container: os filhos não ganham stagger próprio (choreograph). */
+/* .queue fica fora de propósito: quem anima é o item novo (queue-enter);
+   painel + itens juntos seriam duas entradas no mesmo container. */
+.batch-panel,.preview,.progress,.error,.success{
+  transition:opacity 220ms var(--ease-out),transform 220ms var(--ease-out);
+  @starting-style{opacity:0; transform:translateY(6px) scale(.995)}
+}
+/* Detalhe de erro aberto pelo usuário: fade curto, sem mover o texto. */
+.queue-error-details{transition:opacity 180ms ease; @starting-style{opacity:0}}
+
+/* Reduced motion: mantém a regra global já validada (durações ~0) e desliga
+   explicitamente os loops novos — brilho/pulso não viram "1 iteração" visível,
+   somem. Estado continua legível por texto, cor e % parado. */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important}
+  .bar.converting::after,.bar.indeterminate::after,.bar.converting i,
+  .queue-item.queue-enter,.chip-pop,.boot-logo{animation:none!important}
+  .bar::after{display:none}
 }

@@ -18,12 +18,20 @@ function sha256(file) {
 
 // Executável falso >100KB (tamanho mínimo do probe) que imprime a versão.
 function fakeExe(file, versionLine, { broken = false } = {}) {
-  const pad = '#'.repeat(110 * 1024);
-  const body = broken
-    ? `#!/bin/sh\nexit 1\n#${pad}\n`
-    : `#!/bin/sh\necho "${versionLine}"\n#${pad}\n`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, body);
+  if (broken) {
+    fs.writeFileSync(file, 'x'.repeat(110 * 1024));
+    return file;
+  }
+  if (process.platform !== 'win32') {
+    const pad = '#'.repeat(110 * 1024);
+    fs.writeFileSync(file, `#!/bin/sh\necho "${versionLine}"\n#${pad}\n`);
+    fs.chmodSync(file, 0o755);
+    return file;
+  }
+  // Windows: executável real (o próprio Node). Script #!/bin/sh não
+  // executa como .exe e quebrava o CI.
+  fs.copyFileSync(process.execPath, file);
   fs.chmodSync(file, 0o755);
   return file;
 }

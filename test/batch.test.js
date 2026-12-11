@@ -19,7 +19,7 @@ test('parseBatchLinks separa por vírgula, ponto e vírgula e espaço', () => {
     'https://youtube.com/watch?v=jNQXAC9IVRw, https://youtu.be/dQw4w9WgXcQ;https://m.youtube.com/watch?v=aqz-KE-bpKQ fim'
   );
   assert.equal(r.links.length, 3);
-  assert.equal(r.invalid, 1); // "fim"
+  assert.equal(r.invalid, 0); // prosa ao redor não conta como inválido
 });
 
 test('parseBatchLinks remove duplicados entre watch e youtu.be', () => {

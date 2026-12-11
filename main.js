@@ -280,6 +280,25 @@ function createWindow() {
       else if (input.key === '0') { wc.setZoomFactor(1); event.preventDefault(); }
     }
   });
+  // Menu de contexto nativo (botão direito): recortar/copiar/colar/
+  // selecionar tudo nos campos de texto — colar vários links de uma vez
+  // no campo de lote funciona por aqui e pelo Ctrl+V.
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const flags = params.editFlags || {};
+    const items = [];
+    if (params.isEditable) {
+      items.push(
+        { label: 'Recortar', role: 'cut', enabled: !!flags.canCut },
+        { label: 'Copiar', role: 'copy', enabled: !!flags.canCopy },
+        { label: 'Colar', role: 'paste', enabled: flags.canPaste !== false },
+        { type: 'separator' },
+        { label: 'Selecionar tudo', role: 'selectAll', enabled: flags.canSelectAll !== false }
+      );
+    } else if (params.selectionText) {
+      items.push({ label: 'Copiar', role: 'copy', enabled: true });
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow });
+  });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     const reason = details && details.reason;
     if (logger) logger.error('render-process-gone', reason);

@@ -21,7 +21,56 @@ function toast(msg) {
   t.setAttribute('role', 'status');
   t.textContent = msg;
   $('toasts').appendChild(t);
+  // saída pelo mesmo caminho da entrada, mais rápida (180ms no CSS)
+  setTimeout(() => t.classList.add('toast-out'), 3020);
   setTimeout(() => t.remove(), 3200);
+}
+
+// ---------- MOVIMENTO (frente F) ----------
+// Progresso é transform scaleX escrito direto no preenchimento: composite-
+// only, sem layout a cada evento e sem variável herdada recalculando filhos.
+function reducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function setBarFill(fill, pct, instant) {
+  const v = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (instant) {
+    // reset não anima de volta: barra nova começa do zero, sem rebobinar
+    fill.style.transition = 'none';
+    fill.style.transform = `scaleX(${v / 100})`;
+    void fill.offsetWidth;
+    fill.style.transition = '';
+  } else {
+    fill.style.transform = `scaleX(${v / 100})`;
+  }
+}
+// Sem % confiável (analisando/retry): brilho indeterminado e progressbar
+// sem aria-valuenow — leitor de tela ouve "indeterminado", não um % falso.
+function setBarIndeterminate(bar, on) {
+  bar.classList.toggle('indeterminate', !!on);
+  if (on) bar.removeAttribute('aria-valuenow');
+}
+function statusKind(status) {
+  if (status === 'analisando') return 'analyzing';
+  if (status === 'convertendo') return 'converting';
+  if (status === 'concluído') return 'done';
+  if (status === 'erro') return 'error';
+  if (status === 'cancelado') return 'canceled';
+  if (/^tentando/.test(status || '')) return 'retrying';
+  return 'downloading';
+}
+// Chip principal: pop só quando o ESTADO troca, nunca a cada % (sem piscar).
+function setStatusChip(text, kind) {
+  const chip = $('statusChip');
+  const k = kind || statusKind(text);
+  const changed = chip.dataset.state !== k;
+  chip.textContent = text;
+  chip.dataset.state = k;
+  if (changed) {
+    chip.classList.remove('chip-pop');
+    void chip.offsetWidth;
+    chip.classList.add('chip-pop');
+  }
 }
 function fmtDur(s) {
   if (!s && s !== 0) return '—';
@@ -189,7 +238,7 @@ function setBoot(text, pct) {
   $('bootText').textContent = text;
   if (pct != null) {
     const v = Math.max(3, Math.min(100, pct));
-    $('bootFill').style.width = v + '%';
+    setBarFill($('bootFill'), v);
     $('bootPct').textContent = Math.round(v) + '%';
   } else {
     $('bootPct').textContent = '';
@@ -373,16 +422,19 @@ $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAnaly
 if (window.zypa && window.zypa.onDownloadProgress) {
   window.zypa.onDownloadProgress((p) => {
     $('progressBox').classList.remove('hidden');
-    $('barDl').style.width = Math.min(100, p.pct) + '%';
-    $('barDl').parentElement.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, p.pct))));
-    $('barDl').parentElement.classList.toggle('converting', p.status === 'convertendo');
+    const bar = $('barDl').parentElement;
+    setBarIndeterminate(bar, false);
+    setBarFill($('barDl'), p.pct);
+    bar.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, p.pct))));
+    bar.classList.toggle('converting', p.status === 'convertendo');
     $('pctLabel').textContent = Math.floor(p.pct) + '%';
     $('speedLabel').textContent = `${p.speed || '—'} · ETA ${p.eta || '—'}`;
-    $('statusChip').textContent = p.status || 'baixando';
+    setStatusChip(p.status || 'baixando');
     if (currentItem && currentItem.status === 'working') {
       currentItem.pct = Math.min(100, p.pct || 0);
       currentItem.speed = p.speed || '—';
       currentItem.eta = p.eta || '—';
+      currentItem.converting = p.status === 'convertendo';
       updateQueueRowProgress(currentItem);
     }
   });
@@ -405,6 +457,11 @@ let queueSeq = 0;
 const QUEUE_MAX = (window.ZypaBatch && window.ZypaBatch.MAX_LINKS) || 1000;
 const QUEUE_STORE_KEY = 'zypa-queue-v1';
 const rowNodes = new Map(); // uid -> <li> (render incremental, onda-06)
+// Entrada animada só p/ item recém-adicionado, no máximo 8 por colagem com
+// atrasos não-uniformes (choreograph): os demais nascem parados — fila de
+// 1000 nunca anima 1000 nós nem faz o item 20 esperar 20x o atraso.
+const ENTER_DELAYS_MS = [0, 40, 75, 105, 130, 150, 165, 175];
+const enterUids = new Map(); // uid -> atraso ms
 
 function batchApi() { return window.ZypaBatch || {}; }
 
@@ -481,13 +538,16 @@ function addLinksToQueue(parsed, presetTitle) {
     duplicates: parsed.duplicates || 0, truncated: parsed.truncated || 0,
     playlists: parsed.playlists || 0, capped: 0
   };
+  let enterCount = 0;
   for (const link of parsed.links) {
     // teto TOTAL da fila (core-06), não só por colagem
     if (queue.length >= QUEUE_MAX) { stats.capped++; continue; }
     const clash = queue.some((q) => q.key === link.key && (q.status === 'queued' || q.status === 'working'));
     if (clash) { stats.alreadyInQueue++; continue; }
+    const uid = ++queueSeq;
+    if (enterCount < ENTER_DELAYS_MS.length) enterUids.set(uid, ENTER_DELAYS_MS[enterCount++]);
     queue.push({
-      uid: ++queueSeq,
+      uid,
       key: link.key,
       url: link.url,
       id: link.id || '',
@@ -582,6 +642,9 @@ function buildQueueRow(item, idx) {
   tools.className = 'queue-tools';
   li.appendChild(tools);
   li._refs = { num, title, sub, bar, fill, details, chip, tools };
+  li.addEventListener('animationend', (e) => {
+    if (e.animationName === 'queue-enter') { li._enter = false; li.classList.remove('queue-enter'); }
+  });
   return li;
 }
 
@@ -644,9 +707,16 @@ function fillQueueTools(item, tools) {
   }
   if (item.status !== 'working') {
     mk('✕', 'Remover da fila', () => {
-      const i = queue.indexOf(item);
-      if (i >= 0) queue.splice(i, 1);
-      renderQueue(); persistQueueSoon();
+      if (item._removing) return;
+      item._removing = true; // lote não pega item saindo (ver runBatch)
+      renderQueue();
+      // saída de 180ms (CSS) e só então sai do dado; reduced-motion = já.
+      // Limpar a fila no meio cancela o nó e o splice vira no-op seguro.
+      setTimeout(() => {
+        const i = queue.indexOf(item);
+        if (i >= 0) queue.splice(i, 1);
+        renderQueue(); persistQueueSoon();
+      }, reducedMotion() ? 0 : 180);
     });
   }
 }
@@ -678,9 +748,17 @@ function renderQueue() {
     if (!li) {
       li = buildQueueRow(item, idx);
       rowNodes.set(item.uid, li);
+      if (enterUids.has(item.uid)) {
+        li._enter = true;
+        li.style.setProperty('--enter-delay', enterUids.get(item.uid) + 'ms');
+        enterUids.delete(item.uid);
+      }
     }
     const r = li._refs;
-    li.className = 'queue-item' + (item.status === 'working' ? ' working' : '');
+    li.className = 'queue-item is-' + item.status
+      + (item.status === 'working' ? ' working' : '')
+      + (li._enter ? ' queue-enter' : '')
+      + (item._removing ? ' queue-exit' : '');
     r.num.textContent = String(idx + 1);
     r.title.textContent = item.title || (item.id ? `Vídeo ${item.id}` : item.url);
     r.title.title = item.url;
@@ -688,15 +766,30 @@ function renderQueue() {
     const working = item.status === 'working';
     r.bar.classList.toggle('hidden', !working);
     if (working) {
-      r.fill.style.width = Math.min(100, item.pct || 0) + '%';
-      r.bar.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, item.pct || 0))));
+      // analisando/retry não tem %: brilho indeterminado, sem aria-valuenow
+      setBarIndeterminate(r.bar, !!item.phase);
+      r.bar.classList.toggle('converting', !!item.converting && !item.phase);
+      setBarFill(r.fill, item.pct || 0);
+      if (!item.phase) {
+        r.bar.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, item.pct || 0))));
+      }
       r.bar.setAttribute('aria-label', `Progresso de ${r.title.textContent}`);
     }
     const showDet = item.status === 'error' && item.showDetails;
     r.details.classList.toggle('hidden', !showDet);
     if (showDet) r.details.textContent = String(item.error || '');
-    r.chip.className = 'qchip' + (working ? ' working' : item.status === 'done' ? ' done' : item.status === 'error' ? ' error' : '');
+    const chipKind = working
+      ? (/^Analisando/.test(item.phase || '') ? 'analyzing'
+        : /^Tentando/.test(item.phase || '') ? 'retrying' : 'working')
+      : item.status;
+    r.chip.className = 'qchip ' + chipKind;
     r.chip.textContent = queueStatusLabel(item);
+    if (li._chipKind !== undefined && li._chipKind !== chipKind) {
+      r.chip.classList.remove('chip-pop');
+      void r.chip.offsetWidth;
+      r.chip.classList.add('chip-pop');
+    }
+    li._chipKind = chipKind;
     const toolSig = [item.status, item.showDetails ? 1 : 0, queueRunning ? 1 : 0, item.errorCode || ''].join('|');
     if (li._toolSig !== toolSig) {
       li._toolSig = toolSig;
@@ -714,7 +807,13 @@ function updateQueueRowProgress(item) {
   const row = $('queueList').querySelector(`[data-uid="${item.uid}"]`);
   if (!row) return;
   const fill = row.querySelector('.queue-bar i');
-  if (fill) fill.style.width = Math.min(100, item.pct || 0) + '%';
+  if (fill) setBarFill(fill, item.pct || 0);
+  const bar = row.querySelector('.queue-bar');
+  if (bar) {
+    setBarIndeterminate(bar, false);
+    bar.classList.toggle('converting', !!item.converting);
+    bar.setAttribute('aria-valuenow', String(Math.floor(Math.min(100, item.pct || 0))));
+  }
   const chip = row.querySelector('.qchip');
   if (chip) chip.textContent = queueStatusLabel(item);
   const sub = row.querySelector('.queue-sub');
@@ -778,6 +877,7 @@ $('url').addEventListener('paste', (e) => {
 $('btnQueueClear').onclick = () => {
   if (queueRunning) return;
   queue.length = 0;
+  enterUids.clear();
   renderQueue();
   persistQueueSoon();
   toast('Fila limpa');
@@ -881,8 +981,12 @@ async function runBatch() {
   $('dlError').classList.add('hidden');
   $('dlSuccess').classList.add('hidden');
   $('progressBox').classList.remove('hidden');
-  $('barDl').style.width = '0%';
-  $('pctLabel').textContent = '0%';
+  setBarFill($('barDl'), 0, true);
+  $('barDl').parentElement.classList.remove('converting');
+  setBarIndeterminate($('barDl').parentElement, true);
+  $('pctLabel').textContent = '—';
+  $('speedLabel').textContent = '— · ETA —';
+  setStatusChip('analisando');
   setDownloadingUi(true);
   notifyQueueState();
 
@@ -893,7 +997,7 @@ async function runBatch() {
   try {
     for (const item of targets) {
       if (cancelAll) break;
-      if (!queue.includes(item) || item.status !== 'queued') continue;
+      if (!queue.includes(item) || item.status !== 'queued' || item._removing) continue;
       if (!firstItem) {
         cancelCurrent = false;
         await sleepCancelable(api.ITEM_PAUSE_MS || 1500);
@@ -916,6 +1020,13 @@ async function runBatch() {
           // Erro permanente aqui NÃO tenta baixar (não martela o YouTube).
           item.phase = 'Analisando…';
           item.phaseDetail = item.url;
+          item.converting = false;
+          setBarFill($('barDl'), 0, true);
+          $('barDl').parentElement.classList.remove('converting');
+          setBarIndeterminate($('barDl').parentElement, true);
+          $('pctLabel').textContent = '—';
+          $('speedLabel').textContent = '— · ETA —';
+          setStatusChip('analisando');
           renderQueue();
           const info = await window.zypa.analyzeUrl(item.url);
           if (cancelAll || cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
@@ -972,6 +1083,11 @@ async function runBatch() {
             retriedCount++;
             item.phase = `Tentando de novo (${attempt}/${maxRetries})…`;
             item.phaseDetail = `${firstLine(msg)} · aguardando ${Math.round(delay / 1000)}s`;
+            item.converting = false;
+            $('barDl').parentElement.classList.remove('converting');
+            setBarIndeterminate($('barDl').parentElement, true);
+            $('pctLabel').textContent = '—';
+            setStatusChip('tentando de novo', 'retrying');
             renderQueue();
             await sleepCancelable(delay);
             if (cancelAll || cancelCurrent) {
@@ -1015,6 +1131,17 @@ async function runBatch() {
     cancelAll = false;
     cancelCurrent = false;
     currentItem = null;
+    $('barDl').parentElement.classList.remove('converting');
+    setBarIndeterminate($('barDl').parentElement, false);
+    if (doneCount > 0 && errCount === 0 && !pausedByCircuit) {
+      setBarFill($('barDl'), 100);
+      $('pctLabel').textContent = '100%';
+      setStatusChip('concluído');
+    } else if (errCount > 0 || pausedByCircuit) {
+      setStatusChip('erro');
+    } else if (cancelCount > 0) {
+      setStatusChip('cancelado');
+    }
     setDownloadingUi(false);
     renderQueue();
     persistQueueSoon();
@@ -1065,11 +1192,16 @@ $('btnDownload').onclick = async () => {
   if (!(await ensureOutputFolder())) return;
   setDownloadingUi(true);
   $('progressBox').classList.remove('hidden');
+  setBarFill($('barDl'), 0, true);
+  $('barDl').parentElement.classList.remove('converting');
+  setBarIndeterminate($('barDl').parentElement, true);
+  $('pctLabel').textContent = '—';
+  $('speedLabel').textContent = '— · ETA —';
+  setStatusChip('analisando');
   try {
     // sem análise válida p/ ESTE link, analisa antes: nome certo, gate
     // live/playlist e estimativa p/ checar espaço (nada de "—.mp4")
     if (!state.info || state.infoUrl !== url) {
-      $('statusChip').textContent = 'analisando';
       await analyzeCurrent(url);
     }
     const est = currentEstimate();
@@ -1083,6 +1215,12 @@ $('btnDownload').onclick = async () => {
       { expectedFolder: $('folder').value, estimatedBytes: est.bytes }
     );
     if (r.renamed) toast(`Já existia arquivo com esse nome — salvei como ${r.savedAs}`);
+    $('barDl').parentElement.classList.remove('converting');
+    setBarIndeterminate($('barDl').parentElement, false);
+    setBarFill($('barDl'), 100);
+    $('barDl').parentElement.setAttribute('aria-valuenow', '100');
+    $('pctLabel').textContent = '100%';
+    setStatusChip('concluído');
     $('dlFile').textContent = String(r.file || '').split(/[\\/]/).pop();
     $('dlFile').classList.remove('hidden');
     $('dlSuccess').textContent = '';
@@ -1110,9 +1248,13 @@ $('btnDownload').onclick = async () => {
     toast('Download concluído ✓');
   } catch (e) {
     const msg = String((e && e.message) || e || '');
+    $('barDl').parentElement.classList.remove('converting');
+    setBarIndeterminate($('barDl').parentElement, false);
     if (e && e.code === 'CANCELED' || /cancelad/i.test(msg)) {
+      setStatusChip('cancelado');
       toast('Cancelado');
     } else {
+      setStatusChip('erro');
       showError(msg || 'Falha no download.');
       if (/atualize o yt-dlp/i.test(msg) && window.zypa.updateYtdlp) {
         const b = document.createElement('button');
@@ -1189,6 +1331,8 @@ async function doDownloadUpdate() {
   upd.state = 'downloading';
   $('btnUpdateAction').disabled = true;
   $('btnUpdateAction').textContent = 'Baixando…';
+  setBarFill($('updProg'), 0, true);
+  $('updProgWrap').setAttribute('aria-valuenow', '0');
   $('updProgWrap').classList.remove('hidden');
   try {
     await window.zypa.downloadUpdate();
@@ -1220,7 +1364,8 @@ if (window.zypa && window.zypa.onUpdate) {
 if (window.zypa && window.zypa.onUpdateProgress) {
   window.zypa.onUpdateProgress((p) => {
     $('updProgWrap').classList.remove('hidden');
-    $('updProg').style.width = Math.min(100, p.pct) + '%';
+    setBarFill($('updProg'), p.pct);
+    $('updProgWrap').setAttribute('aria-valuenow', String(Math.floor(Math.min(100, p.pct))));
     $('btnUpdateAction').textContent = `Baixando ${p.pct}%`;
   });
 }
