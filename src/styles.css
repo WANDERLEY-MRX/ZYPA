@@ -400,3 +400,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
   #lowQualityDialog[open]{animation:dialog-in 180ms var(--ease-out)}
   @keyframes dialog-in{from{opacity:0; transform:translateY(6px) scale(.98)}}
 }
+
+/* Cartão do item da fila: nome real em destaque, progresso legível.
+   Só transform/opacity/border-color; tokens AA dos dois temas. */
+.queue-item{padding:11px 14px; border-radius:14px}
+.queue-item.working{border-color:var(--txt); box-shadow:var(--shadow)}
+.queue-item.is-done{opacity:.82}
+.queue-thumb{width:84px; height:47px; border-radius:10px}
+.queue-title{font-size:14px}
+.queue-sub{font-size:12px; font-variant-numeric:tabular-nums; margin-top:3px}
+.queue-item.working .queue-sub{color:var(--txt); font-weight:600}
+.queue-bar{height:8px; margin-top:9px}

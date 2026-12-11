@@ -523,7 +523,7 @@ if (window.zypa && window.zypa.onDownloadProgress) {
     bar.setAttribute('aria-valuenow', String(Math.floor(pct)));
     bar.classList.toggle('converting', p.status === 'convertendo');
     $('pctLabel').textContent = Math.floor(pct) + '%';
-    $('speedLabel').textContent = `${p.speed || '—'} · ETA ${p.eta || '—'}`;
+    $('speedLabel').textContent = `${p.speed || '—'} · ${p.eta || 'calculando…'}`;
     setStatusChip(p.status || 'baixando');
     if (currentItem && currentItem.status === 'working') {
       currentItem.pct = pct;
@@ -604,7 +604,7 @@ function restoreQueue() {
         titleState: q.title ? 'done' : 'pending',
         info: null, infoAt: 0, infoUrl: '',
         status: ['queued', 'done', 'error', 'canceled'].includes(q.status) ? q.status : 'queued',
-        pct: q.status === 'done' ? 100 : 0, speed: '—', eta: '—',
+        pct: q.status === 'done' ? 100 : 0, speed: '—', eta: 'calculando…',
         file: q.file || null,
         error: String(q.error || ''),
         errorCode: String(q.errorCode || ''),
@@ -660,7 +660,7 @@ function addLinksToQueue(parsed, preset) {
       infoAt: presetInfo ? Date.now() : 0,
       infoUrl: presetInfo ? link.url : '',
       status: 'queued',
-      pct: 0, speed: '—', eta: '—',
+      pct: 0, speed: '—', eta: 'calculando…',
       file: null, error: '', errorCode: '', attempts: 0
     });
     stats.added++;
@@ -797,7 +797,7 @@ function queueStatusLabel(item) {
 
 function queueSubText(item) {
   if (item.status === 'working' && item.phase) return item.phaseDetail || item.url;
-  if (item.status === 'working') return `${Math.floor(item.pct || 0)}% · ${item.speed || '—'} · ETA ${item.eta || '—'}`;
+  if (item.status === 'working') return `${Math.floor(item.pct || 0)}% · ${item.speed || '—'} · ${item.eta || 'calculando…'}`;
   if (item.status === 'done' && item.file) return String(item.file).split(/[\\/]/).pop();
   if (item.status === 'error') return firstLine(item.error);
   if (item.title && batchApi().predictedFilename) {
@@ -1245,7 +1245,7 @@ async function runBatchInner() {
   $('barDl').parentElement.classList.remove('converting');
   setBarIndeterminate($('barDl').parentElement, true);
   $('pctLabel').textContent = '—';
-  $('speedLabel').textContent = '— · ETA —';
+  $('speedLabel').textContent = '— · calculando…';
   setStatusChip('analisando');
   setDownloadingUi(true);
   notifyQueueState();
@@ -1279,7 +1279,7 @@ async function runBatchInner() {
       currentItem = item;
       cancelCurrent = false;
       item.status = 'working';
-      item.pct = 0; item.speed = '—'; item.eta = '—'; item.error = ''; item.errorCode = '';
+      item.pct = 0; item.speed = '—'; item.eta = 'calculando…'; item.error = ''; item.errorCode = '';
       item.phase = ''; item.phaseDetail = '';
       renderQueue();
 
@@ -1319,7 +1319,7 @@ async function runBatchInner() {
           $('barDl').parentElement.classList.remove('converting');
           setBarIndeterminate($('barDl').parentElement, true);
           $('pctLabel').textContent = '—';
-          $('speedLabel').textContent = '— · ETA —';
+          $('speedLabel').textContent = '— · calculando…';
           setStatusChip('analisando');
           renderQueue();
           let info;
@@ -1489,7 +1489,7 @@ async function downloadCurrent() {
   $('barDl').parentElement.classList.remove('converting');
   setBarIndeterminate($('barDl').parentElement, true);
   $('pctLabel').textContent = '—';
-  $('speedLabel').textContent = '— · ETA —';
+  $('speedLabel').textContent = '— · calculando…';
   setStatusChip('analisando');
   try {
     if (cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };

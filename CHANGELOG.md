@@ -6,6 +6,7 @@ Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mã
 ## 1.7.2 — Nome de verdade na fila
 
 - **"Buscando nome…" não fica eterno.** Se a busca do título começava enquanto o app estava ocupado, ela morria em silêncio e o item ficava sem nome. Agora ela reagenda até liberar, tenta de novo em erro temporário e o título real substitui o aviso assim que chega.
+- **Cartão do download mais bonito e honesto:** nome real em destaque, barra de progresso suave e tempo restante calculado de verdade — "82% · 4,9 MB/s · faltam 12s", nada de "ETA —" eterno.
 - Inclui tudo da 1.7.1 abaixo.
 
 ## 1.7.1 — Colar que cola, lote que se organiza

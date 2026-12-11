@@ -73,7 +73,7 @@ test('parseProgressLine interpreta a linha do yt-dlp', () => {
   const p = parseProgressLine('ZYPA_PROGRESS|500|1000|0|1048576|30');
   assert.equal(p.pct, 50);
   assert.equal(p.speed, '1,0 MB/s');
-  assert.equal(p.eta, '0:30');
+  assert.equal(p.eta, 'faltam 30s');
   assert.equal(p.downloaded, 500);
   assert.equal(p.total, 1000);
   assert.equal(parseProgressLine('sem progresso'), null);

@@ -138,3 +138,14 @@ test('nome na fila: youtu.be sai de "Buscando nome…" p/ título real', () => {
   const failed = { url: item.url, id: item.id, title: '', titleState: 'failed', status: 'queued' };
   assert.match(batch.queueHeading(failed), /Nome não carregado/);
 });
+
+test('ETA calculado de verdade quando yt-dlp não manda eta', () => {
+  const ytdlp = require('../lib/ytdlp.js');
+  // 82% de 100MB a ~4,9MB/s, eta ausente (NA) -> faltam ~4s
+  const p = ytdlp.parseProgressLine('ZYPA_PROGRESS|82000000|100000000|NA|4900000|NA');
+  assert.equal(p.speed, '4,7 MB/s');
+  assert.match(p.eta, /^faltam \d+s$/);
+  const semDados = ytdlp.parseProgressLine('ZYPA_PROGRESS|0|NA|NA|NA|NA');
+  assert.equal(semDados.eta, 'calculando…');
+  assert.equal(ytdlp.fmtEta(75), 'faltam 1min 15s');
+});
