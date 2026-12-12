@@ -3,6 +3,17 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.7.4 — Colar que funciona e se explica
+
+- **Botão Colar refeito por dentro.** Agora ele lê todos os formatos da cópia ao mesmo tempo — texto puro, HTML e RTF — sem um formato esconder o link que está no outro. Link copiado do WhatsApp, do navegador ou de um documento entra; link de clip (`youtube.com/clip/...`) também. E "área de transferência vazia" só aparece quando ela está vazia de verdade: se tinha texto sem link, o aviso diz isso.
+- **Se colar falhar, o app mostra o porquê.** Aparece um diagnóstico na tela, com botão para copiar e o caminho do arquivo de log — dá para mandar para quem mantém o ZYPA e descobrir a causa, em vez de só "não funcionou". O diagnóstico nunca inclui o conteúdo que você copiou.
+- **Versão nova não briga com a antiga aberta.** Se o ZYPA velho ainda estiver aberto ao abrir o novo, ele passa a vez para o executável novo em vez de só focar a janela antiga. A versão também aparece no topo e no rodapé, para conferir num olhar. Na primeira atualização para esta versão, feche o ZYPA antigo uma vez — a passagem automática vale a partir daqui.
+- **Mais seguro onde você não vê.** A versão portátil não executa componente plantado na pasta sem conferir a assinatura digital dele; pasta com `&` e espaços no nome não quebra nem vira comando; a atualização do yt-dlp só vem da release oficial conferida; e a atualização do próprio ZYPA revalida a proteção contra voltar para versão antiga e nunca sobrescreve arquivo de outra pessoa.
+- **Concluir é concluir com o arquivo certo.** MP3 não se confunde mais com a capa do vídeo nem com outro formato: o item só marca como pronto quando o arquivo final é o que você pediu. Se a troca de um componente falhar no meio, o anterior é restaurado — nada fica metade novo, metade velho.
+- **Qualidade 2160p e 1440p de verdade**, como teto que você escolhe, e cancelar um item não atrapalha mais o próximo da fila.
+- **Transparência sobre a assinatura:** o pedido de certificado gratuito de assinatura (SignPath Foundation) foi negado em 11 de dezembro de 2026, então esta versão segue sem assinatura de código e o Windows pode mostrar o aviso do SmartScreen na instalação ("Mais informações" → "Executar assim mesmo"). O README conta isso sem rodeio.
+- Inclui tudo da 1.7.3 abaixo.
+
 ## 1.7.3 — Colar que enxerga o link copiado
 
 - **Botão Colar corrigido de verdade.** Copiar um link de alguns aplicativos (WhatsApp, compartilhar do navegador) deixava o conteúdo num formato que a leitura antiga não enxergava — o app dizia que a área de transferência não tinha link válido mesmo com o link copiado. Agora ele lê em vários formatos, tenta de novo se a cópia ainda estiver chegando e só avisa "área de transferência vazia" quando ela está vazia mesmo.

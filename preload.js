@@ -8,6 +8,7 @@ async function invoke(channel, ...args) {
     if (res && res.ok === false) {
       const err = new Error(res.message || 'Ocorreu um erro.');
       err.code = res.code || 'UNKNOWN';
+      if (typeof res.details === 'string' && res.details) err.details = res.details;
       throw err;
     }
     return res ? res.data : undefined;
@@ -42,17 +43,41 @@ contextBridge.exposeInMainWorld('zypa', {
   openFolder: () => invoke('open-folder'),
   createBatchFolder: (name) => invoke('create-batch-folder', typeof name === 'string' ? name : ''),
   showInFolder: (file) => invoke('show-in-folder', typeof file === 'string' ? file : ''),
-  // Fronteira normalizada: renderer sempre recebe {text:string, truncated}
-  // — nunca Promise/objeto vazando para o campo (bug "[object Promise]").
+  // Fronteira com contrato: renderer recebe {text:string, truncated,
+  // source, formats, reason, lengths, errors, attempts} — nunca
+  // Promise/objeto vazando para o campo (bug "[object Promise]").
+  // Retorno fora do contrato NÃO vira texto vazio silencioso (isso
+  // fazia o Colar dizer "área vazia" mentindo): vira erro com código,
+  // que a tela mostra no diagnóstico.
   readClipboard: async () => {
     const r = await invoke('clipboard:read');
-    const text = r && typeof r.text === 'string' ? r.text
-      : (typeof r === 'string' ? r : '');
+    if (!r || typeof r !== 'object' || typeof r.text !== 'string' ||
+        (r.source != null && typeof r.source !== 'string') ||
+        (r.formats != null && !Array.isArray(r.formats))) {
+      const err = new Error('A leitura da área de transferência voltou fora do formato esperado.');
+      err.code = 'CLIPBOARD_CONTRACT';
+      throw err;
+    }
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 0);
+    const lengths = r.lengths && typeof r.lengths === 'object' ? r.lengths : {};
     return {
-      text,
-      truncated: !!(r && r.truncated),
-      source: r && typeof r.source === 'string' ? r.source : '',
-      formats: r && Array.isArray(r.formats) ? r.formats.filter((f) => typeof f === 'string') : []
+      text: r.text,
+      truncated: !!r.truncated,
+      totalLength: num(r.totalLength),
+      preservedUrls: num(r.preservedUrls),
+      source: typeof r.source === 'string' ? r.source : '',
+      formats: Array.isArray(r.formats) ? r.formats.filter((f) => typeof f === 'string').slice(0, 32) : [],
+      reason: typeof r.reason === 'string' ? r.reason : '',
+      lengths: { text: num(lengths.text), html: num(lengths.html), rtf: num(lengths.rtf) },
+      errors: Array.isArray(r.errors)
+        ? r.errors.filter((e) => e && typeof e === 'object')
+          .slice(0, 8)
+          .map((e) => ({
+            format: typeof e.format === 'string' ? e.format.slice(0, 30) : '',
+            name: typeof e.name === 'string' ? e.name.slice(0, 40) : ''
+          }))
+        : [],
+      attempts: num(r.attempts)
     };
   },
   writeClipboard: (text) => invoke('clipboard:write', typeof text === 'string' ? text : ''),

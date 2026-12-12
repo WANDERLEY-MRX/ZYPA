@@ -24,12 +24,13 @@ async function main() {
   const outDir = path.join(__dirname, '..', 'src', 'fonts');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const res = await fetch(CSS_URL, { headers: { 'User-Agent': UA } });
+  const res = await fetch(CSS_URL, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ao buscar CSS de fontes');
   const css = await res.text();
 
   const blocks = css.split(/\/\*\s*([a-z0-9-]+)\s*\*\//i);
   const faces = [];
+  const pendingWrites = []; // só grava depois de TODAS conferirem o pin
   let total = 0;
   for (let i = 1; i < blocks.length; i += 2) {
     const subset = blocks[i].toLowerCase();
@@ -47,7 +48,7 @@ async function main() {
     }
     const slug = family.toLowerCase().replace(/\s+/g, '-');
     const file = `${slug}-${subset}-${weight}.woff2`;
-    const fontRes = await fetch(fontUrl, { headers: { 'User-Agent': UA } });
+    const fontRes = await fetch(fontUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
     if (!fontRes.ok) throw new Error('HTTP ' + fontRes.status + ' ao baixar ' + file);
     const buf = Buffer.from(await fontRes.arrayBuffer());
     if (buf.length > 2 * 1024 * 1024) throw new Error('Fonte grande demais: ' + file);
@@ -57,12 +58,13 @@ async function main() {
       throw new Error('SHA-256 da fonte ' + file + ' não confere com o pin (' + got.slice(0, 12) +
         '…). Se o Google atualizou a fonte, revise e atualize FONT_SHA256.');
     }
-    fs.writeFileSync(path.join(outDir, file), buf);
+    pendingWrites.push({ file, buf });
     total += buf.length;
     faces.push({ family, weight, subset, file });
     console.log('ok', file, buf.length);
   }
   if (!faces.length) throw new Error('Nenhuma fonte encontrada no CSS');
+  for (const w of pendingWrites) fs.writeFileSync(path.join(outDir, w.file), w.buf);
 
   const cssOut = faces.map(f => `/* ${f.family} ${f.weight} — ${f.subset} */\n@font-face {\n  font-family: '${f.family}';\n  font-style: normal;\n  font-weight: ${f.weight};\n  font-display: swap;\n  src: url('./${f.file}') format('woff2');\n}\n`).join('\n');
   fs.writeFileSync(path.join(outDir, 'fonts.css'), cssOut);

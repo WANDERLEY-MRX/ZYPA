@@ -89,8 +89,11 @@ test('leitura multi-formato: retry pega renderização atrasada do Windows', asy
 
 test('leitura multi-formato: vazia de verdade volta vazia, sem lançar', async () => {
   const vazio = { readText: () => '', readHTML: () => '', readRTF: () => '', availableFormats: () => [] };
+  // Contrato 1.7.4: diagnóstico junto (reason/lengths/errors/attempts),
+  // sem conteúdo — é o que impede o aviso mentiroso de "área vazia".
   assert.deepEqual(await readClipboardMultiFormat(vazio, { sleep: noSleep }),
-    { text: '', source: '', formats: [] });
+    { text: '', source: '', formats: [], reason: 'empty',
+      lengths: { text: 0, html: 0, rtf: 0 }, errors: [], attempts: 5 });
   const quebrado = {
     readText: () => { throw new Error('travada'); },
     readHTML: () => { throw new Error('travada'); },

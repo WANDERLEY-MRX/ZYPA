@@ -63,7 +63,7 @@ test('buildDownloadArgs MP4 limita altura e mescla em mp4', () => {
 
 test('normalizeQuality e normalizeAudioQuality caem no padrão', () => {
   assert.equal(normalizeQuality('1080'), '1080');
-  assert.equal(normalizeQuality('2160'), 'best');
+  assert.equal(normalizeQuality('2160'), '2160'); // teto é teto (1.7.4)
   assert.equal(normalizeQuality('x'), 'best');
   assert.equal(normalizeAudioQuality('128K'), '128K');
   assert.equal(normalizeAudioQuality('999K'), '192K');

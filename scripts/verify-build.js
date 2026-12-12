@@ -106,7 +106,7 @@ async function main() {
   check(fs.existsSync(man), 'manifest.json dos binários embutido');
   if (fs.existsSync(yt)) {
     check(hasMz(yt), 'yt-dlp.exe é um executável válido');
-    check(sha256(yt) === pins.ytdlp.sha256, 'SHA-256 do yt-dlp confere com o pin');
+    check(sha256(yt) === String(pins.ytdlp.sha256).toLowerCase(), 'SHA-256 do yt-dlp confere com o pin');
   }
   for (const [f, label, pin] of [
     [ff, 'ffmpeg.exe', pins.ffmpeg.exeSha256],
@@ -116,7 +116,7 @@ async function main() {
       check(hasMz(f), label + ' é um executável válido');
       check(fs.statSync(f).size > 20 * 1048576, label + ' tem tamanho plausível');
       // SC-01: hash do exe conferido, não só tamanho/MZ.
-      check(typeof pin === 'string' && sha256(f) === pin, 'SHA-256 do ' + label + ' confere com o pin');
+      check(typeof pin === 'string' && sha256(f) === pin.toLowerCase(), 'SHA-256 do ' + label + ' confere com o pin');
     }
   }
   if (fs.existsSync(bin)) {
@@ -129,10 +129,10 @@ async function main() {
     try {
       const m = JSON.parse(fs.readFileSync(man, 'utf8'));
       check(m.ytdlp && m.ytdlp.version === pins.ytdlp.version, 'versão do yt-dlp registrada');
-      check(m.ytdlp && m.ytdlp.sha256 === pins.ytdlp.sha256, 'hash do yt-dlp registrado');
-      check(m.ffmpeg && m.ffmpeg.sha256 === pins.ffmpeg.sha256, 'hash do zip do ffmpeg registrado');
-      check(m.ffmpeg && m.ffmpeg.exeSha256 === pins.ffmpeg.exeSha256, 'hash do ffmpeg.exe registrado');
-      check(m.ffmpeg && m.ffmpeg.ffprobeSha256 === pins.ffmpeg.ffprobeSha256, 'hash do ffprobe.exe registrado');
+      check(m.ytdlp && String(m.ytdlp.sha256).toLowerCase() === String(pins.ytdlp.sha256).toLowerCase(), 'hash do yt-dlp registrado');
+      check(m.ffmpeg && String(m.ffmpeg.sha256).toLowerCase() === String(pins.ffmpeg.sha256).toLowerCase(), 'hash do zip do ffmpeg registrado');
+      check(m.ffmpeg && String(m.ffmpeg.exeSha256).toLowerCase() === String(pins.ffmpeg.exeSha256).toLowerCase(), 'hash do ffmpeg.exe registrado');
+      check(m.ffmpeg && String(m.ffmpeg.ffprobeSha256).toLowerCase() === String(pins.ffmpeg.ffprobeSha256).toLowerCase(), 'hash do ffprobe.exe registrado');
       check(m.ffmpeg && m.ffmpeg.source === pins.ffmpeg.source, 'origem do ffmpeg registrada');
     } catch {
       fail('manifest.json inválido');
@@ -170,7 +170,7 @@ async function main() {
     try {
       const m = JSON.parse(fs.readFileSync(updateFile, 'utf8'));
       check(m.version === version, 'versão do manifesto confere');
-      check(fs.existsSync(setup) && m.sha256 === sha256(setup), 'SHA-256 do instalador confere');
+      check(fs.existsSync(setup) && String(m.sha256).toLowerCase() === sha256(setup), 'SHA-256 do instalador confere');
       check(fs.existsSync(setup) && m.size === fs.statSync(setup).size, 'tamanho do instalador confere');
       check(typeof m.signature === 'string' && m.signature.length > 40, 'manifesto assinado');
       check(verifyManifestSignature(m, publicKey), 'assinatura Ed25519 confere com a chave embutida');
@@ -183,7 +183,7 @@ async function main() {
       if (fs.existsSync(portable)) {
         check(!!m.portable, 'manifesto traz dados do portátil');
         if (m.portable) {
-          check(m.portable.sha256 === sha256(portable), 'SHA-256 do portátil confere');
+          check(String(m.portable.sha256).toLowerCase() === sha256(portable), 'SHA-256 do portátil confere');
           check(m.portable.size === fs.statSync(portable).size, 'tamanho do portátil confere');
           check(m.portable.url === 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v' +
             version + '/ZYPA-Portable-' + version + '.exe', 'URL do portátil é a exata da release');

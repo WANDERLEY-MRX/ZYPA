@@ -96,7 +96,7 @@ test('next-version: minor/patch envenenados não sequestram', () => {
 
 test('settings: altura real e kbps minúsculo mapeiam sem quebrar', () => {
   const cur = { ...settings.DEFAULTS };
-  assert.equal(settings.mergeSettings(cur, { quality: '2160' }).quality, 'best');
+  assert.equal(settings.mergeSettings(cur, { quality: '2160' }).quality, '2160'); // teto é teto (1.7.4)
   assert.equal(settings.mergeSettings(cur, { quality: '144' }).quality, '360');
   assert.equal(settings.mergeSettings(cur, { audioQuality: '192k' }).audioQuality, '192K');
 });

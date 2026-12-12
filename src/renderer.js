@@ -11,7 +11,9 @@ const state = {
   autoFilename: '',
   downloading: false,
   depsReady: false,
-  updateConfigured: false
+  updateConfigured: false,
+  appVersion: '',
+  logPath: ''
 };
 const MP3_KBPS = { '320K': 320, '256K': 256, '192K': 192, '128K': 128, '96K': 96, '64K': 64 };
 
@@ -156,6 +158,33 @@ if (window.zypa && window.zypa.onSystemTheme) {
 }
 
 // ---------- MODO / QUALIDADE ----------
+function applyQualityAvailability() {
+  // Botões MP4 refletem o vídeo analisado (ou todos livres sem análise),
+  // nunca o formato anterior: analisar em MP3 e voltar p/ MP4 deixava
+  // as qualidades desabilitadas para sempre.
+  const info = state.info;
+  const sides = info && Array.isArray(info.qualities)
+    ? info.qualities.map((q) => q.height) : [];
+  const sizes = (info && info.sizes) || {};
+  document.querySelectorAll('#quals button').forEach((b) => {
+    const sz = b.querySelector('[data-sz]');
+    if (sz) sz.textContent = sizes[b.dataset.q] ? '~' + fmtBytes(sizes[b.dataset.q]) : '';
+    if (!info || b.dataset.q === 'best') {
+      b.disabled = state.mode === 'mp3';
+      b.style.opacity = '1';
+      b.title = '';
+      return;
+    }
+    const q = Number(b.dataset.q);
+    const nearest = sides.filter((h) => h <= q).sort((x, y) => y - x)[0];
+    const ok = nearest != null;
+    b.disabled = !ok || state.mode === 'mp3';
+    b.style.opacity = ok ? '1' : '.3';
+    // "Disponível" honesto: 360p num vídeo 144p baixa 144p, e diz isso.
+    b.title = !ok ? 'Não disponível neste vídeo'
+      : nearest < q ? `Neste vídeo baixa em ${nearest}p (o maior até ${q}p)` : '';
+  });
+}
 function applyModeUi() {
   const isMp3 = state.mode === 'mp3';
   syncPressed('#modeSeg button', 'mode', state.mode);
@@ -165,13 +194,14 @@ function applyModeUi() {
   $('mp4Field').classList.toggle('hidden', isMp3);
   $('mp3Field').setAttribute('aria-hidden', isMp3 ? 'false' : 'true');
   $('mp4Field').setAttribute('aria-hidden', isMp3 ? 'true' : 'false');
+  applyQualityAvailability();
   updateEstimate();
 }
 // Menor qualidade (360p / 64 kbps) pede confirmação uma vez por escolha;
 // a melhor qualidade nunca pede. Trocar aplica 720p / 192 kbps.
 let lowQualityResolve = null;
 function confirmLowestQuality(mode) {
-  const api = batchApi();
+  lowQualityMode = mode;
   const isMp3 = mode === 'mp3';
   $('lowQualityText').textContent = isMp3
     ? '64 kbps é a menor qualidade: o áudio fica bem pior, abafado. Quer usar mesmo assim ou trocar para 192 kbps (recomendado)?'
@@ -183,18 +213,25 @@ function confirmLowestQuality(mode) {
       if (!dlg.open) dlg.showModal();
       $('btnLowQualityBetter').focus();
     } else {
-      resolve(true); // sem dialog nativo, não trava o fluxo
+      resolve(false); // sem dialog nativo, cai p/ a melhor (nunca aceita em silêncio)
     }
   });
 }
+let lowQualityMode = 'mp4';
 function closeLowQuality(keepLowest) {
   const dlg = $('lowQualityDialog');
   if (dlg && dlg.open) dlg.close();
+  if (keepLowest) {
+    // Confirmação explícita fica registrada: settings restaurada com a
+    // menor qualidade só é aceita sem perguntar se já houve confirmação.
+    try { localStorage.setItem('zypa-low-quality-confirmed-' + lowQualityMode, '1'); } catch {}
+  }
   if (lowQualityResolve) { const r = lowQualityResolve; lowQualityResolve = null; r(keepLowest); }
 }
 $('btnLowQualityKeep').onclick = () => closeLowQuality(true);
 $('btnLowQualityBetter').onclick = () => closeLowQuality(false);
-$('lowQualityDialog').addEventListener('cancel', () => closeLowQuality(true));
+// Esc/clique fora NÃO aceita a menor qualidade: cai para a melhor.
+$('lowQualityDialog').addEventListener('cancel', (e) => { e.preventDefault(); closeLowQuality(false); });
 document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.onclick = () => { state.mode = b.dataset.mode; applyModeUi(); persistSettingsSoon(); renderQueue(); };
 });
@@ -253,33 +290,114 @@ $('btnOpenFolder').onclick = async () => {
   await openFolderVisible();
 };
 let pasteBusy = false;
+let lastPasteDiagnostic = '';
+function hidePasteDiag() {
+  lastPasteDiagnostic = '';
+  const box = $('pasteDiag');
+  if (box) box.classList.add('hidden');
+}
+function showPasteDiag(info, headline) {
+  const api = batchApi();
+  const diag = api.buildPasteDiagnostic
+    ? api.buildPasteDiagnostic({ version: state.appVersion, logPath: state.logPath, ...info })
+    : '';
+  lastPasteDiagnostic = diag;
+  $('pasteDiagTitle').textContent = headline;
+  $('pasteDiagText').textContent =
+    'Motivo: ' + (info.kindLabel || info.kind || info.reason || 'desconhecido') +
+    ' · fonte: ' + (info.source || 'nenhuma') +
+    ' · formatos: ' + ((info.formats || []).join(', ') || 'nenhum') +
+    '. Tente copiar de novo ou usar Ctrl+V no campo.';
+  $('pasteDiagLog').textContent = state.logPath ? 'Log: ' + state.logPath : '';
+  $('pasteDiag').classList.remove('hidden');
+}
+$('btnClosePasteDiag').onclick = hidePasteDiag;
+$('btnCopyPasteDiag').onclick = async () => {
+  if (!lastPasteDiagnostic) return;
+  try {
+    await window.zypa.writeClipboard(lastPasteDiagnostic);
+    toast('Diagnóstico copiado ✓ (sem o conteúdo da área de transferência)');
+  } catch {
+    toast('Não foi possível copiar o diagnóstico');
+  }
+};
 $('btnPaste').onclick = async () => {
   if (pasteBusy) return;
   pasteBusy = true;
   $('btnPaste').disabled = true;
+  const btnLabel = $('btnPaste').textContent;
+  $('btnPaste').textContent = 'Colando…';
+  hidePasteDiag();
+  const api = batchApi();
+  const sanitize = (v) => (api.sanitizeClipboardText ? api.sanitizeClipboardText(v) : (typeof v === 'string' ? v.trim() : ''));
+  let clip = null;
+  let fallback = 'não usado';
+  let fallbackError = '';
   try {
-    const clip = await window.zypa.readClipboard();
-    let raw = clip && typeof clip === 'object' ? clip.text : clip;
-    const api = batchApi();
-    const sanitize = (v) => (api.sanitizeClipboardText ? api.sanitizeClipboardText(v) : (typeof v === 'string' ? v.trim() : ''));
-    let text = sanitize(raw);
-    if (!text && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
-      // Fallback: a leitura do processo principal voltou vazia (formato
-      // que ele não enxergou). O clique é gesto do usuário e a origem
-      // zypa:// é segura; se o navegador negar, segue para o aviso.
-      try { text = sanitize(await navigator.clipboard.readText()); } catch { /* sem permissão: aviso abaixo */ }
-    }
-    if (!text) {
-      toast('A área de transferência está vazia — copie um link do YouTube e toque em Colar de novo');
+    try {
+      clip = await window.zypa.readClipboard();
+    } catch (e) {
+      // Erro de leitura/contrato nunca vira "área vazia".
+      showPasteDiag({
+        kind: 'erro-de-leitura', kindLabel: 'erro ao ler a área de transferência',
+        errorCode: (e && e.code) || 'IPC', fallback
+      }, 'Não consegui ler a área de transferência');
+      toast('Não foi possível ler a área de transferência — tente Ctrl+V no campo');
       return;
     }
-    if (clip && clip.truncated) {
-      toast('A área de transferência era grande demais e foi cortada — confira se todos os links entraram');
+    let text = sanitize(clip && clip.text);
+    if (!text && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      // Fallback do navegador (permissão clipboard-read liberada só
+      // para zypa://app no main): se ele negar, isso é registrado —
+      // não vira aviso de área vazia.
+      try {
+        text = sanitize(await navigator.clipboard.readText());
+        fallback = text ? 'leu texto' : 'voltou vazio';
+      } catch (e) {
+        fallbackError = (e && e.name) || 'Error';
+        fallback = 'negado (' + fallbackError + ')';
+      }
+    } else if (!text) {
+      fallback = 'indisponível';
+    }
+    const diagInfo = {
+      source: (clip && clip.source) || (text ? 'navegador' : ''),
+      formats: (clip && clip.formats) || [],
+      lengths: (clip && clip.lengths) || {},
+      errors: (clip && clip.errors) || [],
+      attempts: (clip && clip.attempts) || 0,
+      truncated: !!(clip && clip.truncated),
+      reason: (clip && clip.reason) || '',
+      fallback
+    };
+    if (!text) {
+      const kind = api.pasteFailureKind
+        ? api.pasteFailureKind({ ...diagInfo, fallbackError })
+        : 'unreadable';
+      if (kind === 'empty') {
+        toast('A área de transferência está vazia — copie um link do YouTube e toque em Colar de novo');
+      } else {
+        showPasteDiag({
+          ...diagInfo, kind,
+          kindLabel: 'há conteúdo, mas nenhum formato rendeu texto/link'
+        }, 'Não consegui aproveitar o que foi copiado');
+        toast('Não consegui ler um link do que foi copiado — detalhes abaixo do campo');
+      }
+      return;
     }
     const plan = api.planPaste ? api.planPaste(text) : null;
     if (!plan || plan.action === 'empty' || plan.action === 'invalid') {
+      showPasteDiag({
+        ...diagInfo, kind: 'sem-link-valido',
+        kindLabel: 'texto lido, mas sem link válido do YouTube'
+      }, 'O texto copiado não tem um link válido do YouTube');
       toast('A área de transferência não contém um link válido do YouTube — nada foi colado');
       return;
+    }
+    if (clip && clip.truncated) {
+      toast(clip.preservedUrls
+        ? 'Texto copiado era gigante e foi cortado, mas os links foram preservados — confira a fila'
+        : 'A área de transferência era grande demais e foi cortada — confira se todos os links entraram');
     }
     if (plan.action === 'batch') {
       const stats = addLinksToQueue(plan.parsed);
@@ -295,8 +413,17 @@ $('btnPaste').onclick = async () => {
       $('url').focus();
       toast('Link colado ✓ Toque em Analisar');
     }
-  } catch { toast('Não foi possível colar'); }
-  finally { pasteBusy = false; $('btnPaste').disabled = false; }
+  } catch (e) {
+    showPasteDiag({
+      kind: 'erro-interno', kindLabel: 'erro interno ao colar',
+      errorCode: (e && e.code) || '', fallback
+    }, 'Não consegui colar');
+    toast('Não foi possível colar — detalhes abaixo do campo');
+  } finally {
+    pasteBusy = false;
+    $('btnPaste').disabled = false;
+    $('btnPaste').textContent = btnLabel;
+  }
 };
 $('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); updateUrlHint(); $('url').focus(); };
 
@@ -383,13 +510,7 @@ function invalidatePreview() {
     $('filename').value = '';
   }
   state.autoFilename = '';
-  document.querySelectorAll('#quals button').forEach((b) => {
-    b.disabled = state.mode === 'mp3';
-    b.style.opacity = '1';
-    b.title = '';
-    const sz = b.querySelector('[data-sz]');
-    if (sz) sz.textContent = '';
-  });
+  applyQualityAvailability();
   document.querySelectorAll('#mp3quals button [data-msz]').forEach((sz) => { sz.textContent = ''; });
   updateEstimate();
 }
@@ -403,6 +524,12 @@ async function analyzeCurrent(url) {
   if (typeof info.channel !== 'string') info.channel = '';
   if (window.ZypaBatch && window.ZypaBatch.cleanTitleText) {
     info.title = window.ZypaBatch.cleanTitleText(info.title) || 'Sem título';
+  }
+  // Link editado durante a análise: o preview é do link antigo e não
+  // pode aparecer como se fosse do atual.
+  if ($('url').value.trim() && $('url').value.trim() !== url) {
+    invalidatePreview();
+    return info;
   }
   state.info = info;
   state.infoUrl = url;
@@ -426,32 +553,23 @@ async function analyzeCurrent(url) {
     sp.textContent = 'MP4';
     $('vTags').appendChild(sp);
   }
-  // qualidade por altura PRÓXIMA (F-12): botão habilita se existe formato
-  // com lado menor <= qualidade (720p num vídeo 1080p baixa o 720 real).
+  applyQualityAvailability();
   const sides = info.qualities.map((q) => q.height);
   const maxSide = sides.length ? Math.max(...sides) : 0;
-  const sizes = info.sizes || {};
-  document.querySelectorAll('#quals button').forEach((b) => {
-    const sz = b.querySelector('[data-sz]');
-    if (b.dataset.q === 'best') {
-      b.disabled = state.mode === 'mp3';
-      b.style.opacity = '1';
-      b.title = '';
-      if (sz) sz.textContent = sizes.best ? '~' + fmtBytes(sizes.best) : '';
-      return;
-    }
-    const q = Number(b.dataset.q);
-    const ok = sides.some((h) => h <= q);
-    b.disabled = !ok || state.mode === 'mp3';
-    b.style.opacity = ok ? '1' : '.3';
-    b.title = ok ? '' : 'Não disponível neste vídeo';
-    if (sz) sz.textContent = sizes[b.dataset.q] ? '~' + fmtBytes(sizes[b.dataset.q]) : '';
-  });
   if (state.quality !== 'best' && maxSide && Number(state.quality) > maxSide) {
     // cai para a maior qualidade que o vídeo realmente tem (não p/ Máxima)
-    const opts = [1080, 720, 480, 360].filter((q) => q <= maxSide);
-    state.quality = opts.length ? String(opts[0]) : 'best';
+    const opts = [2160, 1440, 1080, 720, 480, 360].filter((q) => q <= maxSide);
+    let next = opts.length ? String(opts[0]) : 'best';
+    // Rebaixamento automático para a MENOR qualidade também pede
+    // confirmação — não é atalho para contornar o aviso.
+    if (next === '360' && state.quality !== '360') {
+      if (!(await confirmLowestQuality('mp4'))) {
+        next = opts.includes(480) ? '480' : 'best';
+      }
+    }
+    state.quality = next;
     syncPressed('#quals button', 'q', state.quality);
+    applyQualityAvailability();
     persistSettingsSoon();
   }
   document.querySelectorAll('#mp3quals button').forEach((b) => {
@@ -564,6 +682,11 @@ let manualAnalyzeActive = false; // análise manual pausa a busca de nome
 const QUEUE_MAX = (window.ZypaBatch && window.ZypaBatch.MAX_LINKS) || 1000;
 const QUEUE_STORE_KEY = 'zypa-queue-v1';
 const rowNodes = new Map(); // uid -> <li> (render incremental, onda-06)
+let batchUiFrozen = false; // campos lote/nome congelados durante o lote
+let batchFolderNameCleared = false; // usuário limpou: não repõe sozinho
+$('batchFolderName').addEventListener('input', () => {
+  batchFolderNameCleared = !$('batchFolderName').value;
+});
 // Entrada animada só p/ item recém-adicionado, no máximo 8 por colagem com
 // atrasos não-uniformes (choreograph): os demais nascem parados — fila de
 // 1000 nunca anima 1000 nós nem faz o item 20 esperar 20x o atraso.
@@ -574,22 +697,27 @@ function batchApi() { return window.ZypaBatch || {}; }
 
 // fila persiste (F-09): fechar/reabrir não perde o lote; working volta queued
 let persistQueueTimer = null;
+function persistQueueNow() {
+  clearTimeout(persistQueueTimer);
+  persistQueueTimer = null;
+  try {
+    const data = queue.slice(0, QUEUE_MAX).map((q) => ({
+      key: q.key, url: q.url, id: q.id, title: q.title,
+      status: q.status === 'working' ? 'queued' : q.status,
+      file: q.file || null,
+      error: q.status === 'error' ? String(q.error || '').slice(0, 4000) : '',
+      errorCode: q.errorCode || ''
+    }));
+    localStorage.setItem(QUEUE_STORE_KEY, JSON.stringify(data));
+  } catch {}
+  notifyQueueState();
+}
 function persistQueueSoon() {
   clearTimeout(persistQueueTimer);
-  persistQueueTimer = setTimeout(() => {
-    try {
-      const data = queue.slice(0, QUEUE_MAX).map((q) => ({
-        key: q.key, url: q.url, id: q.id, title: q.title,
-        status: q.status === 'working' ? 'queued' : q.status,
-        file: q.file || null,
-        error: q.status === 'error' ? String(q.error || '').slice(0, 4000) : '',
-        errorCode: q.errorCode || ''
-      }));
-      localStorage.setItem(QUEUE_STORE_KEY, JSON.stringify(data));
-    } catch {}
-    notifyQueueState();
-  }, 200);
+  persistQueueTimer = setTimeout(persistQueueNow, 200);
 }
+// Fechar/recarregar não perde os últimos 200ms de fila.
+window.addEventListener('beforeunload', () => { if (persistQueueTimer) persistQueueNow(); });
 function notifyQueueState() {
   if (window.zypa && window.zypa.setQueueState) {
     window.zypa.setQueueState({
@@ -677,7 +805,7 @@ function addLinksToQueue(parsed, preset) {
     stats.added++;
   }
   renderQueue();
-  persistQueueSoon();
+  persistQueueNow(); // item novo não espera o debounce
   scheduleTitleFetch(); // nome em 2º plano, sequencial e espaçado
   return stats;
 }
@@ -967,11 +1095,13 @@ function renderQueue() {
   $('btnBatchCancelAll').classList.toggle('hidden', !queueRunning);
   $('btnQueueClear').disabled = queueRunning;
   // Vários arquivos: escolhe o NOME DA PASTA (não nome de arquivo).
-  const isBatch = counts.queued + counts.working >= 2;
+  // Durante o lote os campos ficam congelados: o campo de nome não
+  // reaparece no meio quando a contagem cai para 1.
+  const isBatch = queueRunning ? batchUiFrozen : counts.queued + counts.working >= 2;
   $('batchFolderField').classList.toggle('hidden', !isBatch);
   $('filenameField').classList.toggle('hidden', isBatch);
-  if (isBatch && !$('batchFolderName').value) {
-    $('batchFolderName').value = 'ZYPA lote'; // curto, criado pelo app; editável
+  if (isBatch && !$('batchFolderName').value && !batchFolderNameCleared) {
+    $('batchFolderName').value = 'ZYPA lote'; // curto, criado pelo app; editável/limpável
   }
 
   // render incremental (onda-06): reutiliza nós por uid, só atualiza texto
@@ -1127,7 +1257,7 @@ $('btnQueueClear').onclick = () => {
   queue.length = 0; // busca de nome voando descarta o resultado ao voltar
   enterUids.clear();
   renderQueue();
-  persistQueueSoon();
+  persistQueueNow();
   toast('Fila limpa');
 };
 $('btnBatchDownload').onclick = () => { runBatch(); };
@@ -1238,6 +1368,7 @@ async function runBatchInner() {
   }
 
   queueRunning = true;
+  batchUiFrozen = targets.length > 1;
   cancelAll = false;
   cancelCurrent = false;
   const opts = snapshotOpts();               // formato/qualidade congelados
@@ -1347,6 +1478,11 @@ async function runBatchInner() {
           info.title = item.title;
           item.titleState = item.title ? 'done' : item.titleState;
           let filename = extractFilename(info.title);
+          // Um item só: o nome personalizado do campo vale (era ignorado).
+          if (targets.length === 1) {
+            const custom = $('filename').value.trim();
+            if (custom && custom !== state.autoFilename) filename = custom;
+          }
           if (usedNames.has(filename.toLowerCase())) {
             filename = filename + '-' + (item.id || item.uid);
           }
@@ -1361,6 +1497,7 @@ async function runBatchInner() {
             estimatedBytes
           });
           usedNames.add(filename.toLowerCase());
+          if (r.warning) toast(r.warning);
           item.status = 'done';
           item.file = r.file;
           item.pct = 100;
@@ -1391,7 +1528,8 @@ async function runBatchInner() {
             ? api.classifyQueueError(code)
             : { class: '', transient: false, systemic: false, permanent: false };
           item.status = 'error';
-          item.error = msg || 'Falha no download.';
+          item.error = (msg || 'Falha no download.') +
+            (e && e.details ? '\n\nDetalhes:\n' + e.details : '');
           item.errorCode = code;
           item.phase = '';
           errCount++;
@@ -1414,11 +1552,12 @@ async function runBatchInner() {
       }
       currentItem = null;
       renderQueue();
-      persistQueueSoon();
+      persistQueueNow(); // desfecho do item gravado já
       if (pausedByCircuit || cancelAll) break;
     }
   } finally {
     queueRunning = false;
+    batchUiFrozen = false;
     cancelAll = false;
     cancelCurrent = false;
     currentItem = null;
@@ -1521,6 +1660,7 @@ async function downloadCurrent() {
       { expectedFolder: $('folder').value, estimatedBytes: est.bytes }
     );
     if (r.renamed) toast(`Já existia arquivo com esse nome — salvei como ${r.savedAs}`);
+    if (r.warning) toast(r.warning);
     $('barDl').parentElement.classList.remove('converting');
     setBarIndeterminate($('barDl').parentElement, false);
     setBarFill($('barDl'), 100);
@@ -1561,7 +1701,8 @@ async function downloadCurrent() {
       toast('Cancelado');
     } else {
       setStatusChip('erro');
-      showError(msg || 'Falha no download.');
+      showError((msg || 'Falha no download.') +
+        (e && e.details ? '\n\nDetalhes:\n' + e.details : ''));
       if (/atualize o yt-dlp/i.test(msg) && window.zypa.updateYtdlp) {
         const b = document.createElement('button');
         b.className = 'mini';
@@ -1707,8 +1848,18 @@ async function loadSettings() {
     if (!s || typeof s !== 'object') return;
     if (typeof s.outputDir === 'string' && s.outputDir) $('folder').value = s.outputDir;
     state.mode = s.mode === 'mp3' ? 'mp3' : 'mp4';
-    state.quality = ['best', '1080', '720', '480', '360'].includes(s.quality) ? s.quality : 'best';
+    state.quality = ['best', '2160', '1440', '1080', '720', '480', '360'].includes(s.quality) ? s.quality : 'best';
     state.audioQuality = ['320K', '256K', '192K', '128K', '96K', '64K'].includes(s.audioQuality) ? s.audioQuality : '320K';
+    // Menor qualidade restaurada sem confirmação registrada (settings
+    // editada à mão, perfil antigo) não entra em silêncio.
+    try {
+      if (state.quality === '360' && !localStorage.getItem('zypa-low-quality-confirmed-mp4')) {
+        state.quality = '720';
+      }
+      if (state.audioQuality === '64K' && !localStorage.getItem('zypa-low-quality-confirmed-mp3')) {
+        state.audioQuality = '192K';
+      }
+    } catch {}
     syncPressed('#quals button', 'q', state.quality);
     syncPressed('#mp3quals button', 'mq', state.audioQuality);
     applyModeUi();
@@ -1718,7 +1869,12 @@ async function loadSettings() {
 (async () => {
   try {
     const info = await window.zypa.getAppInfo();
-    $('verLabel').textContent = 'v' + (info && typeof info.version === 'string' ? info.version : '—');
+    state.appVersion = info && typeof info.version === 'string' ? info.version : '';
+    state.logPath = info && typeof info.logPath === 'string' ? info.logPath : '';
+    // Versão visível no topo E no rodapé: dá para conferir na hora se
+    // a janela aberta é a versão nova ou uma antiga que ficou rodando.
+    $('verLabel').textContent = 'v' + (state.appVersion || '—');
+    $('verLabelTop').textContent = state.appVersion ? '· v' + state.appVersion : '';
     state.updateConfigured = !!info.updateConfigured;
     if (!state.updateConfigured) $('btnCheckUpdate').classList.add('hidden');
   } catch {}

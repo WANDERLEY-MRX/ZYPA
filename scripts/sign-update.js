@@ -72,19 +72,28 @@ function main() {
   // Não é oráculo de assinatura: só assina manifesto são, deste repo, desta
   // versão, com hash conferindo com o instalador em dist/ (se houver).
   assertSignable(manifest, { expectedVersion: pkg.version });
+  // Assinador NÃO assina manifesto sem conferir com o arquivo real:
+  // sem o instalador em dist/ não há o que assinar (hash no papel
+  // qualquer um escreve).
   const setupFile = path.join(__dirname, '..', 'dist', 'ZYPA-Setup-' + manifest.version + '.exe');
-  if (fs.existsSync(setupFile)) {
+  if (!fs.existsSync(setupFile)) {
+    throw new Error('Instalador não encontrado em dist/ para conferir o manifesto: ' + setupFile);
+  }
+  {
     const digest = crypto.createHash('sha256').update(fs.readFileSync(setupFile)).digest('hex');
-    if (digest !== manifest.sha256) throw new Error('SHA-256 do manifesto não confere com o instalador em dist/.');
-    if (manifest.size && manifest.size !== fs.statSync(setupFile).size) {
+    if (digest !== String(manifest.sha256).toLowerCase()) throw new Error('SHA-256 do manifesto não confere com o instalador em dist/.');
+    if (manifest.size !== fs.statSync(setupFile).size) {
       throw new Error('Tamanho do manifesto não confere com o instalador em dist/.');
     }
   }
   const portableFile = path.join(__dirname, '..', 'dist', 'ZYPA-Portable-' + manifest.version + '.exe');
-  if (manifest.portable && fs.existsSync(portableFile)) {
+  if (manifest.portable) {
+    if (!fs.existsSync(portableFile)) {
+      throw new Error('Portátil não encontrado em dist/ para conferir o manifesto: ' + portableFile);
+    }
     const digest = crypto.createHash('sha256').update(fs.readFileSync(portableFile)).digest('hex');
-    if (digest !== manifest.portable.sha256) throw new Error('SHA-256 do portátil não confere com dist/.');
-    if (manifest.portable.size && manifest.portable.size !== fs.statSync(portableFile).size) {
+    if (digest !== String(manifest.portable.sha256).toLowerCase()) throw new Error('SHA-256 do portátil não confere com dist/.');
+    if (manifest.portable.size !== fs.statSync(portableFile).size) {
       throw new Error('Tamanho do portátil não confere com dist/.');
     }
   }

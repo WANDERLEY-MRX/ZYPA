@@ -8,28 +8,27 @@ primeira execução. O que já existe é outra coisa: o manifesto de atualizaç�
 (`versao.json`) é assinado com Ed25519 e os instaladores são conferidos por
 SHA-256 — isso protege a atualização, mas não tira o aviso do Windows.
 
-Este documento prepara a assinatura gratuita para projetos open source da
-**SignPath Foundation**. O passo no workflow
-(`.github/workflows/release.yml`, job `publish`) já está no lugar, mas
-**desligado**: ele só roda se a variável de repositório
-`SIGNPATH_ENABLED` for exatamente `true`. Sem isso, a release sai sem
-assinatura, como hoje. Nada neste documento deve ser lido como "já é
-assinado" — e o README só pode afirmar assinatura depois da primeira
-release de fato assinada e conferida.
+A aplicação ao programa gratuito da **SignPath Foundation** foi
+**negada em 11 de dezembro de 2026**, por falta de sinais externos de
+confiança do projeto. Não há aplicação em andamento, não há certificado
+e **nenhuma release é assinada**. O passo de assinatura **não** está no
+workflow de release — ele só entra se um dia houver conta aprovada.
+Reaplicar só faz sentido com mais reconhecimento/uso público do projeto
+(ou com certificado pago, decisão do dono). Nada neste documento deve
+ser lido como "já é assinado" — e o README só pode afirmar assinatura
+depois da primeira release de fato assinada e conferida.
 
-## O que já está pronto no repositório
+## O que existe no repositório (preparação, não assinatura)
 
-- Passo `signpath/github-action-submit-signing-request` (pin por SHA, v3.2)
-  no job `publish`, gated por `vars.SIGNPATH_ENABLED == 'true'`, com
-  `wait-for-completion` e janela de 1 hora para a revisão manual.
-- A assinatura roda **antes** de gerar o manifesto e os checksums, de
-  propósito: o SHA-256 publicado é o do arquivo já assinado (assinar muda
-  os bytes; hash de arquivo sem assinatura não conferiria).
-- Se o SignPath não devolver algum dos dois `.exe` assinados, o workflow
-  falha e não publica — nunca publica metade assinada em silêncio.
 - Modelo da Artifact Configuration em
-  `docs/signpath-artifact-configuration.xml` (assina `ZYPA-Setup-*.exe` e
-  `ZYPA-Portable-*.exe` dentro do ZIP que o GitHub Actions envia).
+  `docs/signpath-artifact-configuration.xml` (assinaria
+  `ZYPA-Setup-*.exe` e `ZYPA-Portable-*.exe` dentro do ZIP que o GitHub
+  Actions envia), pronto para colar no painel se um dia houver conta.
+- O desenho do passo futuro no workflow: submeter a solicitação no job
+  `publish`, **antes** de gerar o manifesto e os checksums (o SHA-256
+  publicado precisa ser o do arquivo já assinado), com revisão manual do
+  dono e falha fechada se algum `.exe` não voltar assinado. Esse passo
+  **não** está no `release.yml` hoje.
 
 Limite conhecido: isso assina o instalador e o Portable **por fora**. O
 `ZYPA.exe` instalado na pasta do usuário continua sem assinatura própria —
@@ -49,10 +48,10 @@ estão aplicados. Restam MFA, política pública e a aplicação (itens 2–4).
 
 ### 2. MFA na conta do GitHub
 
-Ativar autenticação em dois fatores na conta dona do repositório
-(GitHub → Settings → Password and authentication). É requisito do
-SignPath para quem pode submeter/aprovar assinaturas — e protege a conta
-que publica as releases.
+**Cumprido:** 2FA ativo na conta dona do repositório (por SMS, por
+decisão do dono). É requisito do SignPath para quem pode
+submeter/aprovar assinaturas — e protege a conta que publica as
+releases.
 
 ### 3. Política de assinatura de código (code signing policy) pública
 
@@ -66,16 +65,17 @@ O SignPath pede uma página pública no repositório (ex.: seção no README ou
   máquina além do download pedido pelo usuário);
 - canal de contato para relatar abuso/malware.
 
-Só publicar essa página quando ela for verdade (licença + MFA + conta
-aprovada). Não prometer antes.
+A seção "Code signing policy" do README declara o estado real (sem
+assinatura, aplicação negada). Só afirmar assinatura quando ela existir
+de fato.
 
-### 4. Aplicação na SignPath Foundation
+### 4. Aplicação na SignPath Foundation — NEGADA em 2026-12-11
 
-Solicitar o programa gratuito para open source em
-<https://signpath.org> (SignPath Foundation), apontando para o repositório
-público já com licença OSI. A aprovação é externa e manual — pode levar
-dias e pode pedir ajustes (licença, política, MFA). Enquanto não aprovar,
-nada muda: `SIGNPATH_ENABLED` continua desligado.
+A aplicação foi enviada e **negada em 11 de dezembro de 2026** por falta
+de sinais externos de confiança. Reaplicar só com mais
+reconhecimento/uso público (estrelas, downloads, menções) ou trocar de
+rota (certificado pago). Enquanto isso, nada muda: releases sem
+assinatura e README sem atribuição de assinatura.
 
 ### 5. Configurar o projeto no SignPath
 
@@ -144,6 +144,7 @@ de "editor desconhecido" — não é um interruptor instantâneo.
 
 ## Desligar / voltar atrás
 
-Apagar a variável `SIGNPATH_ENABLED` (ou pôr qualquer valor diferente de
-`true`) volta o workflow ao comportamento atual: release sem assinatura,
-manifesto e checksums como sempre. Nenhuma outra mudança é necessária.
+Hoje não há o que desligar: nenhum passo de assinatura roda no
+workflow. Se um dia ele entrar (gated por variável, como desenhado
+acima), apagar a variável volta ao comportamento atual: release sem
+assinatura, manifesto e checksums como sempre.

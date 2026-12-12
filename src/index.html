@@ -32,7 +32,7 @@
     <div class="logo" id="logo">Z</div>
     <div class="brand-text">
       <strong>ZYPA</strong>
-      <span>YouTube → MP4 · MP3</span>
+      <span>YouTube → MP4 · MP3 <span id="verLabelTop"></span></span>
     </div>
   </div>
   <div class="top-actions">
@@ -74,6 +74,15 @@
       <button type="button" class="btn primary big" id="btnAnalyze">Analisar</button>
     </div>
     <p class="url-hint" id="urlHint" aria-live="polite">1 link: toque em Analisar. Vários links colados: entram na fila automaticamente.</p>
+    <div id="pasteDiag" class="paste-diag hidden" role="alert">
+      <strong id="pasteDiagTitle">Não consegui colar</strong>
+      <p id="pasteDiagText"></p>
+      <p class="mono small" id="pasteDiagLog"></p>
+      <div class="paste-diag-btns">
+        <button type="button" class="mini" id="btnCopyPasteDiag">Copiar diagnóstico</button>
+        <button type="button" class="mini" id="btnClosePasteDiag">Fechar</button>
+      </div>
+    </div>
 
     <div class="link-divider" aria-hidden="true"><span>ou monte a fila</span></div>
 
@@ -143,6 +152,8 @@
         <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio fundidos</span></label>
         <div class="quals" id="quals" role="group" aria-label="Qualidade do vídeo">
           <button type="button" data-q="best" class="active" aria-pressed="true">Máxima<small class="qsz" data-sz="best"></small></button>
+          <button type="button" data-q="2160" aria-pressed="false">2160p<small class="qsz" data-sz="2160"></small></button>
+          <button type="button" data-q="1440" aria-pressed="false">1440p<small class="qsz" data-sz="1440"></small></button>
           <button type="button" data-q="1080" aria-pressed="false">1080p<small class="qsz" data-sz="1080"></small></button>
           <button type="button" data-q="720" aria-pressed="false">720p<small class="qsz" data-sz="720"></small></button>
           <button type="button" data-q="480" aria-pressed="false">480p<small class="qsz" data-sz="480"></small></button>

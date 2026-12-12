@@ -28,12 +28,38 @@ function sha256File(p) {
 async function verify(p, expected) {
   if (!fs.existsSync(p)) return false;
   const got = await sha256File(p);
-  if (got !== expected) {
+  if (got !== String(expected || '').toLowerCase()) {
     log('hash inválido:', path.basename(p), got.slice(0, 12), '≠', expected.slice(0, 12));
     return false;
   }
   return true;
 }
+/**
+ * Substitui dest pelo tmp sem quebrar no Windows quando dest já existe
+ * (rename sobre existente falha com EPERM se o destino estiver em uso/
+ * somente leitura): move o antigo p/ backup, põe o novo, apaga o backup;
+ * se algo falhar no meio, restaura o antigo.
+ */
+function replaceFileSync(tmp, dest, fsImpl = fs) {
+  const backup = dest + '.old-' + process.pid;
+  let backedUp = false;
+  try {
+    try { fsImpl.renameSync(dest, backup); backedUp = true; } catch (e) {
+      if (!e || e.code !== 'ENOENT') throw e;
+    }
+    try {
+      fsImpl.renameSync(tmp, dest);
+    } catch (e) {
+      if (backedUp) { try { fsImpl.renameSync(backup, dest); } catch {} }
+      throw e;
+    }
+    if (backedUp) { try { fsImpl.rmSync(backup, { force: true }); } catch {} }
+  } catch (e) {
+    try { fsImpl.rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
+}
+
 const DOWNLOAD_HOSTS = new Set(['github.com', 'objects.githubusercontent.com',
   'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com']);
 function download(url, dest, redirects = 0) {
@@ -69,12 +95,17 @@ function download(url, dest, redirects = 0) {
       });
       res.pipe(out);
       out.on('finish', () => out.close(() => {
-        try { fs.renameSync(tmp, dest); resolve(); }
+        try { replaceFileSync(tmp, dest); resolve(); }
         catch (e) { reject(e); }
       }));
-      out.on('error', reject);
+      const failDl = (e) => { try { fs.rmSync(tmp, { force: true }); } catch {} reject(e); };
+      out.on('error', failDl);
+      res.on('error', failDl);
     });
-    req.on('error', reject);
+    req.on('error', (e) => {
+      try { fs.rmSync(dest + '.part-' + process.pid, { force: true }); } catch {}
+      reject(e);
+    });
     req.setTimeout(120000, () => { try { req.destroy(new Error('timeout')); } catch {} });
   });
 }
@@ -194,4 +225,4 @@ async function main() {
 if (require.main === module) {
   main().catch(e => { console.error('[bin] ERRO:', e.message); process.exit(1); });
 }
-module.exports = { validateZipEntries, verify };
+module.exports = { validateZipEntries, verify, replaceFileSync };

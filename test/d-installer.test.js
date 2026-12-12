@@ -132,9 +132,10 @@ test('d: SIGNING.md declara não-assinado e lista as pendências', () => {
 
 test('d: README não afirma assinatura que ainda não existe', () => {
   const readme = read('README.md');
-  // Atribuição exigida pelos termos entra junto da política pública,
-  // declarando que a versão atual ainda não é assinada.
-  assert.match(readme, /Free code signing provided by SignPath\.io, certificate by SignPath Foundation/);
+  // Aplicação NEGADA em 2026-12-11: sem atribuição de assinatura e sem
+  // afirmar certificado que não existe (1.7.4).
+  assert.doesNotMatch(readme, /Free code signing provided by SignPath/);
   assert.match(readme, /Code signing policy/);
-  assert.match(readme, /não tem certificado de assinatura de código|ainda\s+não são assinadas/);
+  assert.match(readme, /negada em/);
+  assert.match(readme, /não tem assinatura de código|não tem certificado de assinatura de código/);
 });

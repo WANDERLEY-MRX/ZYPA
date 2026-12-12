@@ -61,7 +61,7 @@ test('scrub remove caminho local do log', () => {
 
 test('manifesto vencido ou sem validade é recusado (SC-03)', () => {
   const base = {
-    version: '1.6.0', sha256: 'a'.repeat(64),
+    version: '1.6.0', sha256: 'a'.repeat(64), size: 210000000,
     url: 'https://github.com/WANDERLEY-MRX/ZYPA/releases/download/v1.6.0/ZYPA-Setup-1.6.0.exe',
     signature: 'assinatura'
   };

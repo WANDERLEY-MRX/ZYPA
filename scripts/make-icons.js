@@ -25,14 +25,17 @@ async function main() {
   for (const v of variants) {
     const svg = mkSvg(v.bg, v.fg, v.dot);
     const pngs = [];
-    for (const s of sizes) {
-      const p = path.join(assets, `.tmp-${v.name}-${s}.png`);
-      await sharp(Buffer.from(svg)).resize(s, s).png().toFile(p);
-      pngs.push(p);
+    try {
+      for (const s of sizes) {
+        const p = path.join(assets, `.tmp-${v.name}-${s}.png`);
+        pngs.push(p);
+        await sharp(Buffer.from(svg)).resize(s, s).png().toFile(p);
+      }
+      const buf = await pngToIco(pngs);
+      fs.writeFileSync(path.join(assets, `${v.name}.ico`), buf);
+    } finally {
+      for (const p of pngs) { try { fs.unlinkSync(p); } catch {} }
     }
-    const buf = await pngToIco(pngs);
-    fs.writeFileSync(path.join(assets, `${v.name}.ico`), buf);
-    for (const p of pngs) { try { fs.unlinkSync(p); } catch {} }
     // PNG de preview 256
     await sharp(Buffer.from(svg)).resize(256, 256).png().toFile(path.join(assets, `${v.name}-256.png`));
     console.log('OK', v.name + '.ico', buf.length + ' bytes');

@@ -10,6 +10,15 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   const BASES = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
   const VIDEO_ID = /^[A-Za-z0-9_-]{6,20}$/;
+  // ID de clip (youtube.com/clip/Ugkx…) é bem mais longo que o de vídeo;
+  // o main (lib/security.js) já aceitava clip — o renderer recusava.
+  const CLIP_ID = /^[A-Za-z0-9_-]{6,64}$/;
+  // Zero-width space/BOM/word joiner colam dentro do link copiado de
+  // alguns apps e quebravam o parser sem aparecer na tela.
+  const INVISIBLE_RE = /[\u200b\ufeff\u2060\u00ad]/g;
+  function stripInvisible(v) {
+    return String(v == null ? '' : v).replace(INVISIBLE_RE, '');
+  }
 
   function isYouTubeHost(host) {
     const h = String(host || '').toLowerCase().replace(/\.+$/, '');
@@ -17,7 +26,7 @@
   }
 
   function cleanToken(token) {
-    let s = String(token || '').trim();
+    let s = stripInvisible(String(token || '')).trim();
     while (/^[([{<"'\u2018\u201C`]/.test(s)) s = s.slice(1);
     while (/[)\]}>"'\u2019\u201D.,;:!?`]$/.test(s)) s = s.slice(0, -1);
     while (/^[([{<"'\u2018\u201C`]/.test(s)) s = s.slice(1);
@@ -35,9 +44,10 @@
       }
       const v = u.searchParams.get('v');
       if (v && VIDEO_ID.test(v)) return v;
-      const marker = segments.findIndex((s) => ['shorts', 'embed', 'live', 'v'].includes(s));
-      if (marker >= 0 && segments[marker + 1] && VIDEO_ID.test(segments[marker + 1])) {
-        return segments[marker + 1];
+      const marker = segments.findIndex((s) => ['shorts', 'embed', 'live', 'v', 'clip'].includes(s));
+      if (marker >= 0 && segments[marker + 1]) {
+        const idRe = segments[marker] === 'clip' ? CLIP_ID : VIDEO_ID;
+        if (idRe.test(segments[marker + 1])) return segments[marker + 1];
       }
       return '';
     } catch {
@@ -50,8 +60,11 @@
     const s = cleanToken(raw);
     if (!s || s.length > 2048) return '';
     let u = null;
-    try { u = new URL(s); } catch {
-      try { u = new URL('https://' + s); } catch { return ''; }
+    // protocol-relative (//www.youtube.com/…) e sem esquema
+    // (youtube.com/…, www.youtu.be/…) ganham https:// antes do parse.
+    const withScheme = s.startsWith('//') ? 'https:' + s : s;
+    try { u = new URL(withScheme); } catch {
+      try { u = new URL('https://' + withScheme); } catch { return ''; }
     }
     if (!isYouTubeHost(u.hostname)) return '';
     if (u.username || u.password) return '';
@@ -114,8 +127,8 @@
     // Extrai candidatos de URL de dentro do texto colado (markdown, prosa
     // ao redor, "olha:https://..."): só o que parece link é token; prosa
     // comum não infla o contador de inválidos.
-    const rawText = String(text == null ? '' : text);
-    const urlCandidates = rawText.match(/(?<![\w.-])(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s<>"',;]*/gi) || [];
+    const rawText = stripInvisible(String(text == null ? '' : text));
+    const urlCandidates = rawText.match(/(?<![\w.-])(?:https?:\/\/|\/\/)?(?:[\w-]{1,63}\.){0,4}(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s<>"',;]*/gi) || [];
     const tokens = urlCandidates.length
       ? urlCandidates
       : rawText.split(/[\s,;]+/).filter(Boolean);
@@ -335,12 +348,63 @@
    * Retorna '' quando não há texto aproveitável.
    */
   function sanitizeClipboardText(raw) {
-    const s = typeof raw === 'string' ? raw.trim() : '';
+    const s = typeof raw === 'string' ? stripInvisible(raw).trim() : '';
     if (!s) return '';
     if (/^\[object [A-Za-z]+\]$/.test(s) || s === 'undefined' || s === 'null') return '';
     return s;
   }
 
+
+  /**
+   * Natureza honesta da falha do Colar: 'empty' SÓ quando nada foi lido
+   * em formato nenhum e o fallback também voltou vazio sem erro. Se há
+   * formato presente, erro de leitura ou fallback negado, é
+   * 'unreadable' — nunca dizer "está vazia" sem prova.
+   */
+  function pasteFailureKind(info) {
+    const o = info && typeof info === 'object' ? info : {};
+    if (o.text) return 'invalid';
+    const formats = Array.isArray(o.formats) ? o.formats : [];
+    const errors = Array.isArray(o.errors) ? o.errors : [];
+    if (errors.length || formats.length || o.reason === 'read-error' ||
+        o.reason === 'no-url' || o.fallbackError || o.errorCode) return 'unreadable';
+    return 'empty';
+  }
+
+  /**
+   * Diagnóstico copiável da falha do Colar: só metadados (versão,
+   * motivo, fonte, formatos, tamanhos, caminho do log) — NUNCA o
+   * conteúdo da área de transferência, mesmo se vier no objeto.
+   */
+  function buildPasteDiagnostic(info) {
+    const o = info && typeof info === 'object' ? info : {};
+    const clean = (v, max) => String(v == null ? '' : v)
+      .replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max || 120);
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 0);
+    const formats = (Array.isArray(o.formats) ? o.formats : [])
+      .filter((f) => typeof f === 'string').slice(0, 16).map((f) => clean(f, 60));
+    const errors = (Array.isArray(o.errors) ? o.errors : [])
+      .filter((e) => e && typeof e === 'object')
+      .slice(0, 8)
+      .map((e) => clean(e.format, 30) + ':' + clean(e.name, 40));
+    const lengths = o.lengths && typeof o.lengths === 'object' ? o.lengths : {};
+    const lines = [
+      'ZYPA — diagnóstico do botão Colar',
+      'versão: ' + (clean(o.version, 30) || '?'),
+      'motivo: ' + (clean(o.kind || o.reason, 40) || '?'),
+      'fonte lida: ' + (clean(o.source, 30) || 'nenhuma'),
+      'formatos na área de transferência: ' + (formats.join(', ') || 'nenhum'),
+      'tamanhos (texto/html/rtf): ' + num(lengths.text) + '/' + num(lengths.html) + '/' + num(lengths.rtf),
+      'tentativas: ' + num(o.attempts),
+      'cortado no limite: ' + (o.truncated ? 'sim' : 'não'),
+      'fallback do navegador: ' + (clean(o.fallback, 60) || 'não usado'),
+      'erros de leitura: ' + (errors.join(', ') || 'nenhum')
+    ];
+    if (o.errorCode) lines.push('código do erro: ' + clean(o.errorCode, 60));
+    if (o.logPath) lines.push('log: ' + clean(o.logPath, 500));
+    lines.push('(sem o conteúdo da área de transferência)');
+    return lines.join('\n');
+  }
 
   /**
    * Plano do botão Colar (mesma validação do Ctrl+V): decide o que fazer
@@ -365,6 +429,7 @@
     cleanTitleText, filenameFromTitle, predictedFilename,
     shouldReuseAnalysis, ANALYSIS_REUSE_TTL_MS,
     nextTitleFetchItem, titleFetchCooldownMs, TITLE_FETCH_PAUSE_MS, queueHeading,
-    visibleQualityField, isLowestQuality, betterQuality, sanitizeClipboardText, planPaste
+    visibleQualityField, isLowestQuality, betterQuality, sanitizeClipboardText, planPaste,
+    stripInvisible, pasteFailureKind, buildPasteDiagnostic
   };
 });

@@ -58,19 +58,26 @@ antes de executar.
 
 ## Code signing policy
 
-Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+O ZYPA **não tem assinatura de código (Authenticode) hoje**: os
+instaladores e o portátil publicados são **não assinados**, e é por isso
+que o Windows mostra o aviso do SmartScreen descrito acima.
 
-A assinatura de código do ZYPA segue esta política:
+A aplicação ao programa gratuito da SignPath Foundation foi **negada em
+11 de dezembro de 2026**, por falta de sinais externos de confiança do
+projeto (reconhecimento/uso público ainda insuficientes). Uma nova
+aplicação só faz sentido quando esses sinais existirem; até lá, nenhuma
+release é assinada e nenhuma atribuição de assinatura se aplica.
 
-- **O que é assinado:** apenas os artefatos de release (instalador e
+Política para quando houver assinatura:
+
+- **O que seria assinado:** apenas os artefatos de release (instalador e
   portátil para Windows) buildados automaticamente no GitHub Actions a
-  partir deste repositório público. Nenhuma build local é assinada.
-- **Quem aprova:** o mantenedor do projeto (Wanderley Serafim) aprova
-  cada assinatura antes da publicação.
-- **Estado atual:** a aplicação à SignPath Foundation está em andamento;
-  até a aprovação e a primeira assinatura, as releases publicadas ainda
-  não são assinadas — por isso o aviso do SmartScreen acima. Detalhes do
-  processo em [docs/SIGNING.md](docs/SIGNING.md).
+  partir deste repositório público. Nenhuma build local seria assinada.
+- **Quem aprovaria:** o mantenedor do projeto (Wanderley Serafim)
+  aprovaria cada assinatura antes da publicação.
+- **Estado atual:** sem certificado e sem aplicação em andamento —
+  confira sempre o SHA-256 em `checksums.txt` da release. Detalhes em
+  [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Desenvolver
 

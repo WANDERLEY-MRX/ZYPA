@@ -55,8 +55,8 @@
 ; Substitui a página padrão do desinstalador; o restante do fluxo
 ; (modo, progresso, conclusão) segue o template.
 !macro customUnWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "Desinstalar o ZYPA"
-  !define MUI_WELCOMEPAGE_TEXT "Este assistente vai remover o ZYPA do seu computador.$\r$\n$\r$\nSuas configurações e seus downloads não são apagados — só o programa é removido. Se reinstalar depois, está tudo como você deixou.$\r$\n$\r$\nClique em Avançar para continuar."
+  !define MUI_UNWELCOMEPAGE_TITLE "Desinstalar o ZYPA"
+  !define MUI_UNWELCOMEPAGE_TEXT "Este assistente vai remover o ZYPA do seu computador.$\r$\n$\r$\nSuas configurações e seus downloads não são apagados — só o programa é removido. Se reinstalar depois, está tudo como você deixou.$\r$\n$\r$\nClique em Avançar para continuar."
   !insertmacro MUI_UNPAGE_WELCOME
 !macroend
 
