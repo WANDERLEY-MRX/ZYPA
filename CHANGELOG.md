@@ -3,6 +3,12 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.7.5 — Troca de tema que varre a tela
+
+- **Alternar claro/escuro virou um momento.** Ao tocar em Claro ou Escuro, o tema novo nasce no botão e varre a interface inteira numa onda circular — fundo, cartões, textos e superfícies mudando juntos, com um anel de luz acompanhando a borda. Dá para ver a troca acontecendo, sem piscar e sem travar: a animação roda no compositor gráfico e o app continua responsivo durante ela.
+- Quem prefere menos movimento no sistema continua com a troca instantânea, como antes. A preferência de tema segue salva do mesmo jeito.
+- Inclui tudo da 1.7.4 abaixo.
+
 ## 1.7.4 — Colar que funciona e se explica
 
 - **Botão Colar refeito por dentro.** Agora ele lê todos os formatos da cópia ao mesmo tempo — texto puro, HTML e RTF — sem um formato esconder o link que está no outro. Link copiado do WhatsApp, do navegador ou de um documento entra; link de clip (`youtube.com/clip/...`) também. E "área de transferência vazia" só aparece quando ela está vazia de verdade: se tinha texto sem link, o aviso diz isso.

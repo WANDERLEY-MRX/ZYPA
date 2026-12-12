@@ -417,3 +417,45 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .queue-sub{font-size:12px; font-variant-numeric:tabular-nums; margin-top:3px}
 .queue-item.working .queue-sub{color:var(--txt); font-weight:600}
 .queue-bar{height:8px; margin-top:9px}
+
+/* ===== Troca de tema animada (tela inteira) =====
+   Revelação circular a partir do botão: o snapshot do tema novo entra
+   recortado por clip-path circle() sobre o snapshot antigo. Cada região
+   da tela mostra um tema inteiro por vez — contraste AA dos dois temas
+   vale durante e depois, sem flash de tema errado e sem cor intermediária
+   ilegível. 650ms ease-in-out forte: é um momento, não um pisca-pisca;
+   clip-path/transform/opacity rodam no compositor, sem jank. */
+html.theme-animating::view-transition-old(root){
+  animation:none; z-index:1;
+}
+html.theme-animating::view-transition-new(root){
+  animation:theme-reveal 650ms var(--ease-in-out) both; z-index:2;
+}
+@keyframes theme-reveal{
+  from{clip-path:circle(0px at var(--theme-x,50%) var(--theme-y,40px))}
+  to{clip-path:circle(var(--theme-r,150vmax) at var(--theme-x,50%) var(--theme-y,40px))}
+}
+/* Anel de luz que acompanha a borda da onda (decorativo, 2px, some no fim).
+   Branco com blend difference: visível sobre o tema velho e sobre o novo. */
+#themeRing{
+  width:var(--ring-d,0px); height:var(--ring-d,0px);
+  position:fixed; z-index:999; pointer-events:none; opacity:0;
+  border:2px solid var(--txt); border-radius:50%;
+  mix-blend-mode:difference;
+  transform:translate(-50%,-50%) scale(.001);
+  will-change:transform,opacity;
+}
+/* Fallback sem View Transitions: superfícies cruzam de cor juntas. */
+html.theme-fade body, html.theme-fade .card, html.theme-fade .topbar,
+html.theme-fade .theme-switch, html.theme-fade .theme-switch button,
+html.theme-fade .logo, html.theme-fade .step, html.theme-fade .btn,
+html.theme-fade input, html.theme-fade .queue-item{
+  transition:background-color 300ms ease,color 300ms ease,border-color 300ms ease;
+}
+/* Reduced motion: nenhuma onda — o renderer nem inicia a transição, e
+   aqui o pseudo-elemento também fica desligado por garantia. */
+@media (prefers-reduced-motion: reduce){
+  html.theme-animating::view-transition-old(root),
+  html.theme-animating::view-transition-new(root){animation:none!important}
+  #themeRing{display:none}
+}

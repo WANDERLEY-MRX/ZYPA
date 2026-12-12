@@ -48,6 +48,16 @@ test('f: toda duração de UI <= 300ms (loops de estado são a exceção)', () =
   assert.ok(decls.length >= 15, `declarações de movimento: ${decls.length}`);
   for (const [, kind, value] of decls) {
     if (kind === 'animation' && /\binfinite\b/.test(value)) continue; // shimmer/pulso
+    // Exceção declarada (pedido do dono 2026-12-12): a troca de tema é um
+    // momento ocasional e visível na tela inteira, não UI de rotina —
+    // teto próprio de 700ms, easing forte, reduced-motion instantâneo.
+    if (kind === 'animation' && /theme-reveal/.test(value)) {
+      for (const t of value.matchAll(/([\d.]+)(ms|s)\b/g)) {
+        const ms = t[2] === 's' ? Number(t[1]) * 1000 : Number(t[1]);
+        assert.ok(ms <= 700, `theme-reveal tem ${ms}ms > 700ms`);
+      }
+      continue;
+    }
     for (const t of value.matchAll(/([\d.]+)(ms|s)\b/g)) {
       const ms = t[2] === 's' ? Number(t[1]) * 1000 : Number(t[1]);
       assert.ok(ms <= 300, `${kind}:${value.trim()} tem ${ms}ms > 300ms`);

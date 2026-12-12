@@ -1,7 +1,7 @@
 {
   "name": "zypa",
   "productName": "ZYPA",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "description": "ZYPA — Baixador moderno de vídeos e MP3 do YouTube",
   "main": "main.js",
   "author": "ZYPA",

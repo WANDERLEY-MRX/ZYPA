@@ -139,19 +139,77 @@ function syncPressed(selector, attr, value) {
 }
 
 // ---------- TEMA ----------
-function applyTheme(t) {
-  state.theme = t;
-  localStorage.setItem('zypa-theme', t);
-  let real = t;
-  if (t === 'auto') real = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+// Troca claro/escuro ANIMADA na tela inteira: revelação circular que nasce
+// no botão de tema e varre fundo, superfícies, textos e cartões juntos
+// (View Transitions: snapshot novo recortado por clip-path circle sobre o
+// antigo — cada região mostra um tema inteiro por vez, contraste AA dos
+// dois lados durante e depois). Anel de luz acompanha a borda da onda.
+// prefers-reduced-motion: troca instantânea, sem onda nem anel.
+// Sem View Transitions: crossfade de superfícies (classe theme-fade).
+// A preferência salva ANTES de animar: fechar no meio não perde a escolha.
+let themeAnimToken = 0;
+function setThemeDom(t, real) {
   document.documentElement.dataset.theme = real;
   document.querySelectorAll('.theme-switch button').forEach((b) => {
     b.classList.toggle('active', b.dataset.t === t);
     b.setAttribute('aria-pressed', b.dataset.t === t ? 'true' : 'false');
   });
 }
-document.querySelectorAll('.theme-switch button').forEach((b) => { b.onclick = () => applyTheme(b.dataset.t); });
-applyTheme(state.theme);
+function applyTheme(t, originEl, initial) {
+  state.theme = t;
+  localStorage.setItem('zypa-theme', t);
+  let real = t;
+  if (t === 'auto') real = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  const from = document.documentElement.dataset.theme;
+  const mode = window.ZypaTheme.decideThemeAnimation({
+    from, to: real, initial: !!initial,
+    reducedMotion: reducedMotion(),
+    hasViewTransition: typeof document.startViewTransition === 'function'
+  });
+  if (mode === 'instant') { setThemeDom(t, real); return; }
+  const anchor = originEl || document.querySelector('.theme-switch');
+  const rect = anchor ? anchor.getBoundingClientRect() : null;
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 80;
+  const y = rect ? rect.top + rect.height / 2 : 40;
+  const token = ++themeAnimToken;
+  // Ícone do botão gira junto (complemento; o espetáculo é a tela toda).
+  if (originEl && originEl.animate) {
+    originEl.animate(
+      [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(360deg)' }],
+      { duration: window.ZypaTheme.DURATION_MS, easing: 'cubic-bezier(0.77,0,0.175,1)' });
+  }
+  if (mode === 'fade') {
+    document.documentElement.classList.add('theme-fade');
+    setThemeDom(t, real);
+    setTimeout(() => {
+      if (token === themeAnimToken) document.documentElement.classList.remove('theme-fade');
+    }, 500);
+    return;
+  }
+  const r = window.ZypaTheme.revealRadius(x, y, window.innerWidth, window.innerHeight);
+  const root = document.documentElement;
+  root.style.setProperty('--theme-x', x + 'px');
+  root.style.setProperty('--theme-y', y + 'px');
+  root.style.setProperty('--theme-r', r + 'px');
+  root.classList.add('theme-animating');
+  // Anel de luz na borda da onda: só transform/opacity (composite-only).
+  const ring = $('themeRing');
+  if (ring && ring.animate) {
+    ring.style.left = x + 'px';
+    ring.style.top = y + 'px';
+    ring.style.setProperty('--ring-d', (r * 2) + 'px');
+    ring.animate([
+      { transform: 'translate(-50%,-50%) scale(.001)', opacity: 0.9 },
+      { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }
+    ], { duration: window.ZypaTheme.DURATION_MS, easing: 'cubic-bezier(0.77,0,0.175,1)' });
+  }
+  const transition = document.startViewTransition(() => setThemeDom(t, real));
+  const done = () => { if (token === themeAnimToken) root.classList.remove('theme-animating'); };
+  if (transition && transition.finished) transition.finished.then(done, done);
+  else done();
+}
+document.querySelectorAll('.theme-switch button').forEach((b) => { b.onclick = () => applyTheme(b.dataset.t, b); });
+applyTheme(state.theme, null, true);
 window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(state.theme));
 if (window.zypa && window.zypa.onSystemTheme) {
   window.zypa.onSystemTheme(() => { if (state.theme === 'auto') applyTheme('auto'); });
