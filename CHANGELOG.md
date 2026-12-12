@@ -7,6 +7,7 @@ Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mã
 
 - **Alternar claro/escuro virou um momento.** Ao tocar em Claro ou Escuro, o tema novo nasce no botão e varre a interface inteira numa onda circular — fundo, cartões, textos e superfícies mudando juntos, com um anel de luz acompanhando a borda. Dá para ver a troca acontecendo, sem piscar e sem travar: a animação roda no compositor gráfico e o app continua responsivo durante ela.
 - Quem prefere menos movimento no sistema continua com a troca instantânea, como antes. A preferência de tema segue salva do mesmo jeito.
+- **Pasta atalho para a rede, recusada.** Uma pasta de atalho (junction) apontando para um caminho de rede podia passar pela conferência de pasta local no Windows; agora ela é recusada sem tocar na rede. Atalho para pasta local continua funcionando.
 - Inclui tudo da 1.7.4 abaixo.
 
 ## 1.7.4 — Colar que funciona e se explica

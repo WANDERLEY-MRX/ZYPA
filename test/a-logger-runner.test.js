@@ -78,11 +78,14 @@ test('core-09: overflow mata uma vez e resolve sem travar', async () => {
 
 test('core-09: killTree repetido compartilha a mesma operação', async () => {
   const child = spawnManaged(process.execPath, ['-e', 'setTimeout(()=>{},30000)'], {});
+  // Registrar o 'close' ANTES de matar: no Windows ele pode disparar durante
+  // o await abaixo e o EventEmitter não repete o evento (timeout de 60s).
+  const closed = new Promise((resolve) => child.on('close', resolve));
   const p1 = killTree(child);
   const p2 = killTree(child);
   assert.equal(p1, p2, 'segunda chamada não dispara outro taskkill');
   await p1;
-  await new Promise((resolve) => child.on('close', resolve));
+  await closed;
   // Filho já morto: não mata PID reciclado.
   assert.equal(await killTree(child), false);
 });

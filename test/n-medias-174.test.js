@@ -119,6 +119,73 @@ test('n: ancestral junction para UNC é recusado sem seguir o link', () => {
   }
 });
 
+test('n: Windows simulado — junction UNC ilegível é recusada sem lstat/stat no link', () => {
+  // Semântica real do Windows/libuv: Dirent do pai marca o reparse point
+  // como link, readlink de junction fora de \??\<unidade>:\ lança
+  // ENOTSUP e lstat SEGUIRIA a junction (SMB) antes de falhar. A
+  // recusa tem que vir do Dirent+readlink, sem tocar lstat/stat/realpath
+  // no link nem no caminho dentro dele.
+  const { assertLocalDir, normalizeOutputDir } = require('../lib/security');
+  const dir = path.join(os.tmpdir(), 'zypa-n-win');
+  const link = path.join(dir, 'atalho');
+  const inside = path.join(link, 'sub');
+  const childOf = new Map();
+  for (let cur = inside; path.dirname(cur) !== cur; cur = path.dirname(cur)) {
+    childOf.set(path.dirname(cur), cur);
+  }
+  const touched = [];
+  const enotsup = Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+  const fsWin = {
+    readdirSync: (parent) => {
+      const child = childOf.get(parent);
+      if (!child) return [];
+      return [{ name: path.basename(child), isSymbolicLink: () => child === link }];
+    },
+    readlinkSync: (p) => { touched.push(['readlink', p]); throw enotsup; },
+    lstatSync: (p) => { touched.push(['lstat', p]); throw Object.assign(new Error('enoent'), { code: 'ENOENT' }); },
+    statSync: (p) => { touched.push(['stat', p]); return { isDirectory: () => true }; },
+    realpathSync: (p) => { touched.push(['realpath', p]); return p; },
+    accessSync: () => {},
+    constants: fs.constants
+  };
+  assert.throws(() => assertLocalDir(inside, fsWin), /inválido/);
+  assert.throws(() => normalizeOutputDir(inside, fsWin), /rede|UNC/);
+  assert.deepEqual(touched.filter(([op]) => op !== 'readlink'), [],
+    'nenhum lstat/stat/realpath pode seguir a junction');
+  assert.ok(touched.some(([op, p]) => op === 'readlink' && p === link));
+});
+
+test('n: Windows simulado — alvo NT \\??\\UNC recusado, junction local aceita', () => {
+  const { ancestorLinkPointsToUnc, assertLocalDir } = require('../lib/security');
+  const dir = path.join(os.tmpdir(), 'zypa-n-win2');
+  const link = path.join(dir, 'atalho');
+  const inside = path.join(link, 'sub');
+  const childOf = new Map();
+  for (let cur = inside; path.dirname(cur) !== cur; cur = path.dirname(cur)) {
+    childOf.set(path.dirname(cur), cur);
+  }
+  const fake = (target) => ({
+    readdirSync: (parent) => {
+      const child = childOf.get(parent);
+      return child
+        ? [{ name: path.basename(child), isSymbolicLink: () => child === link }]
+        : [];
+    },
+    readlinkSync: () => target,
+    lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+    realpathSync: (p) => p,
+    constants: fs.constants
+  });
+  for (const unc of ['\\??\\UNC\\servidor\\share', '\\\\?\\UNC\\servidor\\share',
+                     '\\\\servidor\\share', '\\Device\\Mup\\servidor\\share']) {
+    assert.equal(ancestorLinkPointsToUnc(inside, fake(unc)), true, unc);
+  }
+  assert.equal(ancestorLinkPointsToUnc(inside, fake('\\??\\C:\\Users\\x\\Videos')), false);
+  const local = fake('C:\\Users\\x\\Videos');
+  assert.equal(ancestorLinkPointsToUnc(inside, local), false);
+  assert.equal(assertLocalDir(inside, local), path.resolve(inside));
+});
+
 // ---------- settings/qualidade ----------
 test('n: 2160/1440 são tetos de verdade, não viram best', () => {
   const settings = require('../lib/settings');
