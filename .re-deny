@@ -1,0 +1,15 @@
+{
+  "deny": true,
+  "version": 1,
+  "reason": "Engenharia reversa dos artefatos compilados/empacotados não autorizada pelo dono do projeto.",
+  "contact": "@wanderley.hq",
+  "scope": [
+    "binaries",
+    "packages",
+    "bundles"
+  ],
+  "blocked_tools": [
+    "rea-agents",
+    "reverse-engineer-anything"
+  ]
+}
