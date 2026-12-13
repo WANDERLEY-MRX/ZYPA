@@ -13,18 +13,18 @@ const css = fs.readFileSync(path.join(ROOT, 'src/styles.css'), 'utf8');
 
 // ---------- 1) design impossível de confundir ----------
 test('h: rótulos visíveis de um link e de vários links (nada só sr-only)', () => {
-  assert.match(html, /<label class="field-label" for="url">Um link/);
+  assert.match(html, /<label class="field-label" for="url">Link <span>— um ou vários/);
   assert.match(html, /<label class="field-label" for="batchText">Vários links/);
   assert.doesNotMatch(html, /sr-only" for="(url|batchText)"/);
   // placeholder ensina os dois caminhos no campo único
-  assert.match(html, /placeholder="Cole 1 link do YouTube — ou vários de uma vez"/);
+  assert.match(html, /placeholder="Cole o link do YouTube \(ou vários\)"/);
   assert.match(html, /id="urlHint"/);
 });
 
 test('h: vários links é opção visível e rotulada, não link pequeno escondido', () => {
   assert.match(html, /class="link-option" id="btnBatchToggle"[^>]*aria-expanded="false"[^>]*aria-controls="batchPanel"/);
   assert.match(html, /<strong>Vários links<\/strong>/);
-  assert.match(html, /<strong>Adicionar este à fila<\/strong>/);
+  assert.match(html, /<strong>Adicionar à fila<\/strong>/);
   assert.doesNotMatch(html, /linklike small" id="btnBatchToggle"/);
   assert.match(css, /\.link-options\{display:grid/);
   // IDs que o renderer usa continuam existindo
@@ -35,7 +35,7 @@ test('h: vários links é opção visível e rotulada, não link pequeno escondi
 
 test('h: colar vários no campo único comunica que montou a fila', () => {
   assert.match(renderer, /Detectei \$\{detectedMany\} links — montei a fila/);
-  assert.match(renderer, /links detectados — ao analisar\/colar, eles entram na fila/);
+  assert.match(renderer, /links\. Vão pra fila, um por vez\./);
   // os três caminhos de colagem vários reportam a detecção
   assert.ok((renderer.match(/reportQueueStats\(stats, (?:parsed|plan\.parsed|null), (?:parsed\.links\.length|plan\.parsed\.links\.length|parsedMany\.links\.length)/g) || []).length >= 3);
 });

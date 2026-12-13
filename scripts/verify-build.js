@@ -91,6 +91,17 @@ async function main() {
     check(!has(/^\/update\//), 'manifesto de update fora do asar');
     check(!has(/\.(pem|key|p12|pfx|map)$/i), 'sem chave/source map no asar');
     check(!has(/(^|\/)\.env(\.|$)/), 'sem .env no asar');
+    // Código distribuído minificado (scripts/prepare-pack.js): sem
+    // comentários, sem source map, poucas linhas. Fonte legível fica no repo.
+    for (const rel of ['main.js', 'preload.js', 'lib/license.js', 'src/renderer.js']) {
+      try {
+        const code = asar.extractFile(appAsar, rel).toString('utf8');
+        check(!code.includes('sourceMappingURL') && !code.includes('/*') &&
+          code.trim().split('\n').length <= 2, rel + ' minificado no asar');
+      } catch {
+        fail(rel + ' legível no asar para conferir minificação');
+      }
+    }
   }
 
   console.log('\n[3] Binários embutidos');

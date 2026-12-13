@@ -370,7 +370,7 @@ test('n: verify-build usa @electron/asar como dependência direta', () => {
 test('n: desinstalador usa macros MUI_UNWELCOMEPAGE', () => {
   const nsh = read('build/installer.nsh');
   assert.match(nsh, /MUI_UNWELCOMEPAGE_TITLE "Desinstalar o ZYPA"/);
-  assert.match(nsh, /MUI_UNWELCOMEPAGE_TEXT "Este assistente vai remover/);
+  assert.match(nsh, /MUI_UNWELCOMEPAGE_TEXT "Remove só o programa\./);
 });
 
 test('n: release dispara p/ build/** e notas vêm do CHANGELOG', (t) => {

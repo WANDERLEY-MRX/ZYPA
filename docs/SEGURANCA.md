@@ -97,6 +97,12 @@ O ZYPA é um app local, sem backend, sem login e sem telemetria.
   desligados via fuses (`GrantFileProtocolExtraPrivileges: false`). Como a UI usa
   `zypa://`, o app não depende de `file://` para funcionar.
 - `node_modules` não entra no asar; `scripts/`, `test/` e mapas também não.
+- O código distribuído vai minificado (terser via `scripts/prepare-pack.js`,
+  staging `.pack/`): sem comentários, sem source map, `package.json` enxuto.
+  Isso dificulta a leitura casual do asar, não impede inspeção de quem tem o
+  PC — app local sempre pode ser aberto. A defesa real da licença é o
+  servidor (token assinado, 1 PC por chave, bloqueio online); nenhum segredo
+  mora no app, só chaves públicas.
 - Instalador por usuário (`perMachine: false`, `allowElevation: false`).
 
 ## Riscos residuais e o que falta

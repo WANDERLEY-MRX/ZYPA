@@ -1,5 +1,5 @@
 // Gera a arte do instalador NSIS (build/*.bmp) a partir da identidade do ZYPA:
-// preto/branco/azul forte escuro (#000C20–#0A1F44), sem amarelo/dourado.
+// preto puro (#000) e branco puro (#fff), sem nenhuma outra cor.
 //
 // BMP aqui é exceção declarada à regra "imagem sempre WebP": o NSIS (MUI2)
 // só aceita BMP nas imagens de sidebar/header — WebP não é suportado.
@@ -12,15 +12,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const NAVY_DEEP = '#000C20';
-const NAVY = '#0A1F44';
-// Contraste (WCAG 2.2 AA): branco sobre NAVY 16.25:1, MUTED sobre NAVY
-// 9.44:1 (pior ponto do gradiente). NAVY_ACCENT era #2456A6 (2.29:1 sobre
-// NAVY, abaixo dos 3:1 de componente); #3570C9 da 3.34:1 sobre NAVY e
-// 4.31:1 sobre preto, mantendo o azul-marinho da identidade.
-const NAVY_ACCENT = '#3570C9';
+const BLACK = '#000000';
 const WHITE = '#FFFFFF';
-const MUTED = '#B9C6DE';
+// Contraste (WCAG 2.2 AA): branco sobre preto 21:1, MUTED sobre preto
+// 10.02:1 — calculados em test/e-contraste.test.js.
+const MUTED = '#B3B3B3';
 
 // Codifica RGB cru (3 bytes/pixel, linhas de cima para baixo) como BMP 24bpp
 // sem compressão, linhas de baixo para cima com padding de 4 bytes — o formato
@@ -77,16 +73,15 @@ function sidebarSvg(subtitle, footer) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${NAVY}"/>
-      <stop offset="0.55" stop-color="${NAVY_DEEP}"/>
-      <stop offset="1" stop-color="#000000"/>
+      <stop offset="0" stop-color="${BLACK}"/>
+      <stop offset="1" stop-color="${BLACK}"/>
     </linearGradient>
   </defs>
   <rect width="164" height="314" fill="url(#bg)"/>
-  <rect x="0" y="0" width="164" height="3" fill="${NAVY_ACCENT}"/>
+  <rect x="0" y="0" width="164" height="3" fill="${WHITE}"/>
   ${zMark(82, 86, 92)}
   <text x="82" y="178" font-family="Arial, DejaVu Sans, sans-serif" font-size="30" font-weight="900" fill="${WHITE}" text-anchor="middle" letter-spacing="6">ZYPA</text>
-  <rect x="62" y="190" width="40" height="2" fill="${NAVY_ACCENT}"/>
+  <rect x="62" y="190" width="40" height="2" fill="${WHITE}"/>
   <text x="82" y="212" font-family="Arial, DejaVu Sans, sans-serif" font-size="10.5" fill="${MUTED}" text-anchor="middle">${subtitle[0]}</text>
   <text x="82" y="227" font-family="Arial, DejaVu Sans, sans-serif" font-size="10.5" fill="${MUTED}" text-anchor="middle">${subtitle[1]}</text>
   <text x="82" y="294" font-family="Arial, DejaVu Sans, sans-serif" font-size="8.5" fill="${MUTED}" text-anchor="middle" opacity="0.8">${footer}</text>
@@ -95,13 +90,13 @@ function sidebarSvg(subtitle, footer) {
 
 function headerSvg() {
   // O header do MUI2 fica sobre fundo branco, alinhado à direita: a arte
-  // desbota do branco (esquerda) para o azul-marinho (direita) para fundir.
+  // desbota do branco (esquerda) para o preto puro (direita) para fundir.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="57" viewBox="0 0 150 57">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="${WHITE}"/>
-      <stop offset="0.35" stop-color="${NAVY}"/>
-      <stop offset="1" stop-color="${NAVY_DEEP}"/>
+      <stop offset="0.35" stop-color="${BLACK}"/>
+      <stop offset="1" stop-color="${BLACK}"/>
     </linearGradient>
   </defs>
   <rect width="150" height="57" fill="url(#bg)"/>
@@ -111,7 +106,7 @@ function headerSvg() {
 }
 
 const ART = [
-  { file: 'installerSidebar.bmp', width: 164, height: 314, svg: () => sidebarSvg(['Baixador de vídeos', 'e MP3 do YouTube'], 'Windows 10/11 · 64 bits') },
+  { file: 'installerSidebar.bmp', width: 164, height: 314, svg: () => sidebarSvg(['Vídeo e MP3', 'do YouTube'], 'Windows 10/11 · 64 bits') },
   { file: 'uninstallerSidebar.bmp', width: 164, height: 314, svg: () => sidebarSvg(['Desinstalar', 'o ZYPA'], 'Seus dados são mantidos') },
   { file: 'installerHeader.bmp', width: 150, height: 57, svg: headerSvg },
 ];

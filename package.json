@@ -11,7 +11,7 @@
     "test": "node --test --test-timeout=60000 \"test/*.test.js\"",
     "fetch:bin": "node scripts/fetch-binaries.js",
     "fetch:fonts": "node scripts/fetch-fonts.js",
-    "prebuild": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js",
+    "prebuild": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js && node scripts/prepare-pack.js",
     "build": "electron-builder --win --x64 --publish never",
     "dist": "npm run build",
     "dist-portable": "electron-builder --win portable --x64 --publish never",
@@ -20,7 +20,8 @@
     "make:manifest": "node scripts/make-release-manifest.js",
     "sign:update": "node scripts/sign-update.js",
     "make-installer-art": "node scripts/make-installer-art.js",
-    "pre-dist-portable": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js"
+    "pre-dist-portable": "node scripts/fetch-binaries.js && node scripts/make-installer-art.js && node scripts/prepare-pack.js",
+    "prepare-pack": "node scripts/prepare-pack.js"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",
@@ -28,7 +29,8 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "png-to-ico": "3.0.2",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "terser": "5.44.1"
   },
   "build": {
     "appId": "com.zypa.app",
@@ -39,12 +41,13 @@
       "buildResources": "build"
     },
     "files": [
-      "main.js",
-      "preload.js",
-      "lib/**/*",
-      "src/**/*",
-      "assets/**/*",
-      "package.json"
+      {
+        "from": ".pack",
+        "to": ".",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "extraResources": [
       {

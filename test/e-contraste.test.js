@@ -75,8 +75,9 @@ const PAIRS = [
   ['erro: borda do alerta sobre próprio fundo', 'error-line', 'error-bg', 3],
   ['erro: borda do chip sobre item', 'error-line', 'bg', 3],
   ['sucesso: texto sobre fundo do alerta', 'success-txt', 'success-bg', 4.5],
+  // sucesso é caixa invertida: a borda tem a cor do próprio fundo e o
+  // limite do componente é contra o card atrás (par acima, >= 3:1).
   ['sucesso: borda sobre card', 'success-line', 'card', 3],
-  ['sucesso: borda sobre próprio fundo', 'success-line', 'success-bg', 3],
   ['borda de componente sobre fundo (input, quals)', 'line-strong', 'bg', 3],
   ['borda de componente sobre card (botão, url-box)', 'line-strong', 'card', 3],
   ['borda de componente sobre card2 (mini, fila)', 'line-strong', 'card2', 3],
@@ -174,7 +175,7 @@ test('e: sub-rótulos de qualidade sem opacity (herdam cor AA do botão)', () =>
 });
 
 test('e: chip/alerta de erro e sucesso só via token (sem literal de tema)', () => {
-  assert.match(css, /\.qchip\.error\{color:var\(--error-txt\); border-color:var\(--error-line\)\}/);
+  assert.match(css, /\.qchip\.error\{color:var\(--error-txt\); border-color:var\(--error-line\); border-width:2px/);
   assert.match(css, /\.error\{background:var\(--error-bg\); border:1px solid var\(--error-line\); color:var\(--error-txt\)/);
   assert.match(css, /\.success\{background:var\(--success-bg\); border:1px solid var\(--success-line\); color:var\(--success-txt\)/);
 });
@@ -197,26 +198,42 @@ test('e: bordas de componente usam --line-strong, não o divisor decorativo', ()
   }
 });
 
-// --- instalador (arte navy + textos MUI2 sobre fundo padrão) ---
+// --- preto/branco puro: nenhum token com matiz (R=G=B) nos dois temas ---
+test('e: todo token é cinza neutro — sem azul, vermelho ou verde', () => {
+  for (const [theme, tokens] of THEMES) {
+    for (const [name, hex] of Object.entries(tokens)) {
+      const [r, g, b] = rgb(hex);
+      assert.ok(r === g && g === b, `${theme} --${name} ${hex} tem matiz`);
+    }
+    assert.strictEqual(tokens.card, tokens.bg, `${theme} card é a cor pura do fundo`);
+    assert.strictEqual(tokens['error-txt'], tokens.txt, `${theme} erro sem cor`);
+    assert.strictEqual(tokens['success-bg'], tokens.txt, `${theme} sucesso invertido`);
+    assert.strictEqual(tokens['success-txt'], tokens.bg, `${theme} sucesso invertido`);
+  }
+  assert.ok(!css.includes('license-navy'), 'sem token azul da ativação');
+});
+
+// --- instalador (arte preto/branco + textos MUI2 sobre fundo padrão) ---
 const art = read('scripts/make-installer-art.js');
 const consts = {};
 for (const m of art.matchAll(/const (\w+) = '(#[0-9a-fA-F]{6})'/g)) {
   consts[m[1]] = m[2].toLowerCase();
 }
 
-test('e: instalador mantém identidade azul-marinho declarada', () => {
-  assert.strictEqual(consts.NAVY_DEEP, '#000c20');
-  assert.strictEqual(consts.NAVY, '#0a1f44');
+test('e: instalador é preto puro e branco puro, sem matiz', () => {
+  assert.strictEqual(consts.BLACK, '#000000');
   assert.strictEqual(consts.WHITE, '#ffffff');
+  for (const [name, hex] of Object.entries(consts)) {
+    const [r, g, b] = rgb(hex);
+    assert.ok(r === g && g === b, `instalador ${name} ${hex} tem matiz`);
+  }
+  assert.ok(!/navy|azul/i.test(art), 'sem azul na arte do instalador');
 });
 
 for (const [label, fg, bg, min] of [
-  ['título branco sobre navy (pior ponto do gradiente)', consts.WHITE, consts.NAVY, 4.5],
-  ['título branco sobre navy profundo', consts.WHITE, consts.NAVY_DEEP, 4.5],
-  ['subtítulo muted sobre navy (pior ponto)', consts.MUTED, consts.NAVY, 4.5],
-  ['subtítulo muted sobre preto (fim do gradiente)', consts.MUTED, '#000000', 4.5],
-  ['accent sobre navy', consts.NAVY_ACCENT, consts.NAVY, 3],
-  ['accent sobre preto', consts.NAVY_ACCENT, '#000000', 3],
+  ['título branco sobre preto puro', consts.WHITE, consts.BLACK, 4.5],
+  ['subtítulo muted sobre preto puro', consts.MUTED, consts.BLACK, 4.5],
+  ['linha branca sobre preto puro', consts.WHITE, consts.BLACK, 3],
   // MUI2 sem override: texto padrão do Windows (preto) sobre o fundo padrão
   // do diálogo (branco nas páginas de boas-vindas/conclusão, cinza claro nas
   // demais). Premissa declarada; a prova visual final é no Windows.
@@ -231,5 +248,5 @@ test('e: instalador rodapé muted com opacity composto >= 4.5:1', () => {
   assert.ok(m, 'rodapé da sidebar declara opacity');
   const a = parseFloat(m[1]);
   check('rodapé sobre preto', over(consts.MUTED, a, '#000000'), '#000000', 4.5);
-  check('rodapé sobre navy (pior caso)', over(consts.MUTED, a, consts.NAVY), consts.NAVY, 4.5);
+  check('rodapé sobre preto puro', over(consts.MUTED, a, consts.BLACK), consts.BLACK, 4.5);
 });

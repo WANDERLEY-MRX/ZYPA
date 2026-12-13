@@ -283,7 +283,7 @@ test('q: reabrir offline mantém ativo até o token vencer; depois pede internet
   assert.strictEqual(st2.active, false);
   assert.strictEqual(st2.state, 'expired-session');
   assert.match(st2.message, /sem internet|Validar de novo/i);
-  await assert.rejects(() => ctx.build().assertActive(), /venceu/);
+  await assert.rejects(() => ctx.build().assertActive(), /vencida/);
 });
 
 test('q: sessão vencida renova online sem redigitar a chave', async (t) => {
@@ -307,7 +307,7 @@ test('q: erros claros — inválida, outro PC, bloqueada, vencida, sem internet,
   await assert.rejects(() => ctx.manager.activate('ZYPA-00000-00000-00000-00000'),
     (e) => e.code === 'LICENSE_INVALID_KEY' && /Chave inválida/.test(e.message));
   await assert.rejects(() => ctx.manager.activate('formato-errado'),
-    (e) => e.code === 'LICENSE_INVALID_KEY' && /formato esperado/.test(e.message));
+    (e) => e.code === 'LICENSE_INVALID_KEY' && /fora do formato/.test(e.message));
   await assert.rejects(() => ctx.manager.activate('ZYPA-22222-33333-44444-55555'),
     (e) => e.code === 'LICENSE_BLOCKED');
   await assert.rejects(() => ctx.manager.activate('ZYPA-66666-77777-88888-99999'),
@@ -316,7 +316,7 @@ test('q: erros claros — inválida, outro PC, bloqueada, vencida, sem internet,
   await ctx.manager.activate(KEY1);
   const otherPc = makeManager(t, panel, { guid: GUID2 });
   await assert.rejects(() => otherPc.manager.activate(KEY1),
-    (e) => e.code === 'LICENSE_OTHER_PC' && /outro computador/.test(e.message));
+    (e) => e.code === 'LICENSE_OTHER_PC' && /outro PC/.test(e.message));
   // sem internet
   panel.offline = true;
   const semNet = makeManager(t, panel, { guid: GUID2 });
@@ -359,7 +359,7 @@ test('q: licença que vence no meio da sessão barra a próxima operação', asy
   await ctx.manager.validateOnline(); // token novo até dia 9, licença até dia 7
   ctx.clock.nowMs = T0 + 7 * DAY + 1000; panel.nowMs = ctx.clock.nowMs;
   panel.offline = true;
-  await assert.rejects(() => ctx.manager.assertActive(), /venceu/);
+  await assert.rejects(() => ctx.manager.assertActive(), /vencida/);
 });
 
 test('q: relógio congelado/atrasado não estende — tempo monotônico consome a sessão', async (t) => {
@@ -527,8 +527,9 @@ test('q: tela de ativação existe, IPC exposto e operações de valor têm trav
   assert.ok(html.includes('@wanderley.hq'), 'compra pelo WhatsApp/DM na tela de ativação');
 });
 
-test('q: azul-marinho da ativação tem contraste AA nos dois temas', () => {
+test('q: ativação preto/branco puro tem contraste AA nos dois temas', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles.css'), 'utf8');
+  assert.ok(!css.includes('license-navy'), 'sem azul na ativação');
   const token = (name) => {
     const m = css.match(new RegExp('--' + name + ':(#[0-9a-fA-F]{6})'));
     assert.ok(m, 'token --' + name + ' existe');
@@ -545,12 +546,11 @@ test('q: azul-marinho da ativação tem contraste AA nos dois temas', () => {
     const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
     return (x + 0.05) / (y + 0.05);
   };
-  const navy = token('license-navy');
-  const navyTxt = token('license-navy-txt');
-  assert.ok(ratio(navyTxt, navy) >= 4.5,
-    'texto sobre azul-marinho: ' + ratio(navyTxt, navy).toFixed(2) + ':1');
-  // borda do botão sobre fundo preto e branco (componente >= 3:1 via --line-strong)
-  assert.ok(css.includes('.btn.license-primary{'), 'botão primário da ativação estilizado');
+  // botão/logo da ativação = caixa invertida (--txt sobre --bg), 21:1
+  assert.ok(ratio(token('txt'), token('bg')) >= 4.5,
+    'invertido da ativação: ' + ratio(token('txt'), token('bg')).toFixed(2) + ':1');
+  assert.match(css, /\.license-logo\{\s*background:var\(--txt\); color:var\(--bg\)/);
+  assert.match(css, /\.btn\.license-primary\{\s*background:var\(--txt\); color:var\(--bg\)/);
 });
 
 // ---------- blindagem 2026-12-13: regressões ----------

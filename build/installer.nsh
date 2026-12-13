@@ -13,7 +13,7 @@
 ; Contraste: os textos das paginas MUI2 usam o padrao do Windows (preto
 ; sobre branco/cinza claro do dialogo, 21:1 / ~18.4:1) sem override de
 ; MUI_TEXTCOLOR/MUI_BGCOLOR, para nao quebrar tema do sistema/alto
-; contraste; a arte navy/branco tem razoes calculadas em
+; contraste; a arte preto/branco tem razoes calculadas em
 ; scripts/make-installer-art.js. Prova visual final so no Windows.
 ; Textos em PT-BR (language 1046 no package.json); o makensis roda com
 ; -INPUTCHARSET UTF8, então os acentos deste arquivo são seguros.
@@ -23,7 +23,7 @@
 ; página de pasta do template padrão — atualizar não ganha clique extra.
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao ZYPA"
-  !define MUI_WELCOMEPAGE_TEXT "Este assistente vai instalar o ZYPA no seu computador.$\r$\n$\r$\nO ZYPA baixa vídeos e MP3 do YouTube: cole o link, escolha o formato e pronto.$\r$\n$\r$\nA instalação é só para o seu usuário e não pede senha de administrador. Clique em Avançar para continuar."
+  !define MUI_WELCOMEPAGE_TEXT "Cole o link, escolha MP4 ou MP3 e baixe.$\r$\n$\r$\nInstala só para o seu usuário, sem senha de administrador."
   !insertmacro skipPageIfUpdated
   !insertmacro MUI_PAGE_WELCOME
 !macroend
@@ -44,7 +44,7 @@
   FunctionEnd
 
   !define MUI_FINISHPAGE_TITLE "ZYPA instalado"
-  !define MUI_FINISHPAGE_TEXT "O ZYPA foi instalado e já pode ser usado.$\r$\n$\r$\nCole um link do YouTube, escolha MP4 ou MP3 e baixe. Bom uso!"
+  !define MUI_FINISHPAGE_TEXT "Pronto. Cole um link do YouTube e baixe."
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
   !define MUI_FINISHPAGE_RUN_TEXT "Abrir o ZYPA agora"
@@ -56,7 +56,7 @@
 ; (modo, progresso, conclusão) segue o template.
 !macro customUnWelcomePage
   !define MUI_UNWELCOMEPAGE_TITLE "Desinstalar o ZYPA"
-  !define MUI_UNWELCOMEPAGE_TEXT "Este assistente vai remover o ZYPA do seu computador.$\r$\n$\r$\nSuas configurações e seus downloads não são apagados — só o programa é removido. Se reinstalar depois, está tudo como você deixou.$\r$\n$\r$\nClique em Avançar para continuar."
+  !define MUI_UNWELCOMEPAGE_TEXT "Remove só o programa. Suas configurações e downloads ficam."
   !insertmacro MUI_UNPAGE_WELCOME
 !macroend
 

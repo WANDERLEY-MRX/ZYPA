@@ -234,7 +234,7 @@ function persistSettings() {
   } catch (e) {
     if (logger) logger.warn('settings:', e && e.message);
     throw new AppError('SETTINGS_WRITE',
-      'Não foi possível salvar as configurações (disco cheio ou sem permissão). Elas valem só nesta sessão.');
+      'Não deu pra salvar as configurações. Valem só agora.');
   }
   return settings;
 }
@@ -410,8 +410,8 @@ function createWindow() {
       defaultId: 0,
       cancelId: 0,
       title: 'ZYPA',
-      message: 'Há download em andamento.',
-      detail: 'Fechar agora cancela o download atual. A fila fica salva e volta quando você abrir o ZYPA de novo.'
+      message: 'Tem download rodando.',
+      detail: 'Fechar cancela este download. A fila fica salva.'
     }).then((r) => {
       if (r.response === 1) {
         closeConfirmed = true;
@@ -641,7 +641,7 @@ function assertVideoUrl(raw) {
     /(^|\.)youtu\.be$/i.test(u.hostname) && !!seg[0];
   if (!hasId) {
     throw new AppError('PLAYLIST',
-      'Este link é de playlist/canal, não de um vídeo. Cole o link do vídeo (ou vários links de vídeos, um por linha).');
+      'Isso é playlist/canal. Cola o link do vídeo.');
   }
   // list/index nunca acompanham o vídeo (não baixa a playlist de carona)
   const keep = new URLSearchParams();
@@ -785,7 +785,7 @@ async function startDownload(payload) {
         folder = security.normalizeOutputDir(opts.expectedFolder, fs);
       } else {
         throw new AppError('FOLDER_CHANGED',
-          'A pasta de destino mudou no meio do lote. O lote foi pausado para não dividir os arquivos — confira a pasta e baixe de novo.');
+          'A pasta mudou no meio do lote. Pausei pra não dividir os arquivos.');
       }
     }
     const { ytPath, ffmpegDir } = await getDownloadPaths();
@@ -850,7 +850,7 @@ async function startDownload(payload) {
         const cls = ytdlp.classifyDownloadError(result.logs.join('\n'), result.code);
         if (cls.class === 'live') throw new AppError('DL_LIVE', cls.message);
         throw new AppError('DOWNLOAD_NO_FILE',
-          'O download terminou, mas o arquivo novo não foi encontrado/validado na pasta. Confira a pasta de destino.');
+          'Baixou, mas não achei o arquivo na pasta. Confere o destino.');
       }
       const converted = await ensureFinalExtension(file, job.mode, job.audioQuality, ffmpegDir);
       file = converted.file;
@@ -951,13 +951,12 @@ function boot() {
         mainWindow.focus();
         dialog.showMessageBox(mainWindow, {
           type: 'question',
-          buttons: ['Continuar nesta versão', 'Reiniciar na nova versão'],
+          buttons: ['Continuar aqui', 'Reiniciar na nova'],
           defaultId: 0,
           cancelId: 0,
           title: 'ZYPA',
-          message: 'Você abriu uma versão nova do ZYPA, mas esta ainda está trabalhando.',
-          detail: 'Reiniciar agora cancela o download/análise atual (a fila fica salva). ' +
-            'Continuar mantém esta versão aberta até você fechar e abrir de novo.'
+          message: 'Você abriu a versão nova, mas esta ainda tá trabalhando.',
+          detail: 'Reiniciar cancela o que tá rodando. A fila fica salva.'
         }).then((r) => {
           if (r.response === 1) {
             relaunchIntoNewerInstance(decision.execPath, decision.incomingVersion);
@@ -1031,7 +1030,7 @@ function boot() {
     if (logger) logger.error('uncaught', (e && e.stack) || e);
     if (!quitting) {
       quitting = true;
-      try { dialog.showErrorBox('ZYPA', 'Ocorreu um erro inesperado. O aplicativo será fechado.'); } catch {}
+      try { dialog.showErrorBox('ZYPA', 'Algo deu errado. O ZYPA vai fechar.'); } catch {}
       app.quit();
     }
   });
@@ -1213,7 +1212,7 @@ function boot() {
         throw new AppError('PLAYLIST', 'Este link é de playlist/canal, não de um vídeo. Cole o link do vídeo.');
       }
       if (parsed.isLive) {
-        throw new AppError('LIVE', 'Este vídeo está AO VIVO agora. O ZYPA baixa depois que a live terminar e virar vídeo normal.');
+        throw new AppError('LIVE', 'Tá ao vivo. Baixo quando a live virar vídeo.');
       }
       if (parsed.isUpcoming) {
         throw new AppError('PREMIERE', 'Este vídeo é uma estreia agendada e ainda não começou. Tente depois da estreia.');
@@ -1240,7 +1239,7 @@ function boot() {
     }
     if (r) {
       throw new AppError('OPEN_FOLDER',
-        'Não foi possível abrir a pasta de destino. Ela pode ter sido movida/apagada — escolha a pasta de novo.');
+        'Não achei essa pasta. Escolhe de novo.');
     }
     return true;
   });
@@ -1402,7 +1401,7 @@ function boot() {
   handle('license-validate', async () => getLicenseManager().validateOnline(45000));
   handle('license-activate', async (_e, key) => {
     if (typeof key !== 'string' || key.length > 512) {
-      throw new AppError('LICENSE_INVALID_KEY', 'Chave inválida. Confira se colou a chave inteira e tente de novo.');
+      throw new AppError('LICENSE_INVALID_KEY', 'Chave inválida. Confere se colou inteira e tenta de novo.');
     }
     return getLicenseManager().activate(key);
   });

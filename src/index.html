@@ -19,10 +19,10 @@
   <div class="boot-box">
     <div class="logo boot-logo">Z</div>
     <h1>ZYPA</h1>
-    <p class="muted" id="bootText">Preparando tudo para você…</p>
+    <p class="muted" id="bootText">Preparando…</p>
     <div class="bar boot-bar"><i id="bootFill" class="boot-fill-start"></i></div>
     <span class="mono small muted" id="bootPct"></span>
-    <button type="button" class="btn primary big hidden" id="btnBootRetry">Tentar novamente</button>
+    <button type="button" class="btn primary big hidden" id="btnBootRetry">Tentar de novo</button>
   </div>
 </div>
 
@@ -36,7 +36,7 @@
     </div>
     <div class="logo license-logo">Z</div>
     <h1 id="licenseTitle">Ative seu ZYPA</h1>
-    <p class="license-sub" id="licenseSub">Cole a chave que você recebeu na compra. Ela ativa o ZYPA <strong>neste computador</strong> — cada chave vale para um PC só. Depois de ativar, você usa normalmente, inclusive sem internet por alguns dias.</p>
+    <p class="license-sub" id="licenseSub">Cole a chave da compra. Ela vale para <strong>este PC</strong> — e sem internet por até 3 dias.</p>
     <p class="license-current hidden" id="licenseCurrent"></p>
     <div class="license-msg hidden" id="licenseMsg" role="alert" aria-live="polite"></div>
     <label class="field-label" for="licenseKey">Sua chave</label>
@@ -45,13 +45,13 @@
              placeholder="ZYPA-XXXXX-XXXXX-XXXXX-XXXXX" aria-describedby="licenseHint" maxlength="64" />
       <button type="button" class="mini" id="btnLicensePaste" title="Colar da área de transferência">Colar</button>
     </div>
-    <p class="url-hint" id="licenseHint">Pode colar a mensagem inteira que você recebeu — o ZYPA encontra a chave nela.</p>
-    <button type="button" class="btn license-primary big" id="btnLicenseActivate">Ativar neste computador</button>
+    <p class="url-hint" id="licenseHint">Pode colar a mensagem inteira. Eu acho a chave nela.</p>
+    <button type="button" class="btn license-primary big" id="btnLicenseActivate">Ativar neste PC</button>
     <div class="license-alt">
       <button type="button" class="btn ghost hidden" id="btnLicenseRetry">Validar de novo</button>
       <button type="button" class="btn ghost hidden" id="btnLicenseBack">Voltar</button>
     </div>
-    <p class="muted small license-foot">Ainda não tem chave? Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong> — chama no WhatsApp ou na DM do Instagram <strong>@wanderley.hq</strong>. Trocou de computador? Chama lá também para liberar a chave para o PC novo.</p>
+    <p class="muted small license-foot">Sem chave? Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong>. Chama no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Trocou de PC? Chama lá também.</p>
   </div>
 </div>
 
@@ -88,47 +88,47 @@
     <div class="card-head">
       <div>
         <h2><span class="step">01</span> Links do YouTube</h2>
-        <p class="muted">Um link abre a prévia. Vários links viram fila, um download por vez.</p>
+        <p class="muted">Um link abre a prévia. Vários viram fila.</p>
       </div>
     </div>
 
-    <label class="field-label" for="url">Um link <span>— ou cole vários de uma vez aqui mesmo</span></label>
+    <label class="field-label" for="url">Link <span>— um ou vários de uma vez</span></label>
     <div class="url-row">
       <div class="url-box">
         <span class="url-ico">🔗</span>
-        <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="Cole 1 link do YouTube — ou vários de uma vez" spellcheck="false" aria-describedby="urlHint" />
+        <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="Cole o link do YouTube (ou vários)" spellcheck="false" aria-describedby="urlHint" />
         <button type="button" class="mini" id="btnPaste" title="Colar da área de transferência">Colar</button>
         <button type="button" class="mini" id="btnClear" title="Limpar" aria-label="Limpar link">✕</button>
       </div>
       <button type="button" class="btn primary big" id="btnAnalyze">Analisar</button>
     </div>
-    <p class="url-hint" id="urlHint" aria-live="polite">1 link: toque em Analisar. Vários links colados: entram na fila automaticamente.</p>
+    <p class="url-hint" id="urlHint" aria-live="polite">Um link: Analisar. Vários: vão pra fila sozinhos.</p>
     <div id="pasteDiag" class="paste-diag hidden" role="alert">
       <strong id="pasteDiagTitle">Não consegui colar</strong>
       <p id="pasteDiagText"></p>
       <p class="mono small" id="pasteDiagLog"></p>
       <div class="paste-diag-btns">
-        <button type="button" class="mini" id="btnCopyPasteDiag">Copiar diagnóstico</button>
+        <button type="button" class="mini" id="btnCopyPasteDiag">Copiar</button>
         <button type="button" class="mini" id="btnClosePasteDiag">Fechar</button>
       </div>
     </div>
 
-    <div class="link-divider" aria-hidden="true"><span>ou monte a fila</span></div>
+    <div class="link-divider" aria-hidden="true"><span>ou</span></div>
 
     <div class="link-options">
       <button class="link-option" id="btnBatchToggle" type="button" aria-expanded="false" aria-controls="batchPanel">
         <strong>Vários links</strong>
-        <span>Caixa maior, um link por linha</span>
+        <span>Um por linha</span>
       </button>
       <button class="link-option" id="btnAddCurrent" type="button">
-        <strong>Adicionar este à fila</strong>
-        <span>Guarda o link acima sem baixar ainda</span>
+        <strong>Adicionar à fila</strong>
+        <span>Guarda sem baixar ainda</span>
       </button>
     </div>
 
     <div class="batch-panel hidden" id="batchPanel">
       <label class="field-label" for="batchText">Vários links <span>— um por linha</span></label>
-      <textarea id="batchText" rows="4" spellcheck="false" placeholder="Cole um link por linha (ou separados por vírgula):&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
+      <textarea id="batchText" rows="4" spellcheck="false" placeholder="Um link por linha:&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
       <div class="batch-actions">
         <span class="muted small" id="batchCount" aria-live="polite"></span>
         <span class="batch-btns">
@@ -140,7 +140,7 @@
 
     <div class="queue hidden" id="queuePanel">
       <div class="queue-head">
-        <strong id="queueTitle">Fila de downloads</strong>
+        <strong id="queueTitle">Fila</strong>
         <span class="muted small" id="queueSummary" aria-live="polite"></span>
         <span class="queue-btns">
           <button class="btn ghost hidden" id="btnBatchCancelAll" type="button">Cancelar tudo</button>
@@ -166,8 +166,8 @@
   <section class="card" id="optCard">
     <div class="card-head">
       <div>
-        <h2><span class="step">02</span> Personalizar download</h2>
-        <p class="muted">Escolha formato, qualidade, nome e onde salvar.</p>
+        <h2><span class="step">02</span> Como baixar</h2>
+        <p class="muted">Formato, qualidade e onde salvar.</p>
       </div>
     </div>
 
@@ -178,7 +178,7 @@
 
     <div class="grid2" id="mp4Field">
       <div class="field full">
-        <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio fundidos</span></label>
+        <label>Qualidade do vídeo <span class="hint" id="qHint">vídeo + áudio</span></label>
         <div class="quals" id="quals" role="group" aria-label="Qualidade do vídeo">
           <button type="button" data-q="best" class="active" aria-pressed="true">Máxima<small class="qsz" data-sz="best"></small></button>
           <button type="button" data-q="2160" aria-pressed="false">2160p<small class="qsz" data-sz="2160"></small></button>
@@ -192,7 +192,7 @@
     </div>
 
     <div class="field hidden" id="mp3Field">
-      <label>Qualidade do MP3 <span class="hint">taxa de bits (maior = melhor e mais pesado)</span></label>
+      <label>Qualidade do MP3 <span class="hint">maior = melhor e mais pesado</span></label>
       <div class="quals" id="mp3quals" role="group" aria-label="Qualidade do MP3">
         <button type="button" data-mq="320K" class="active" aria-pressed="true">320 kbps<small class="qsz" data-msz="320"></small><em>máxima</em></button>
         <button type="button" data-mq="256K" aria-pressed="false">256 kbps<small class="qsz" data-msz="256"></small></button>
@@ -205,7 +205,7 @@
 
     <div class="estimate" id="estimateBox">
       <span class="est-ico">⤓</span>
-      <span>Tamanho final estimado: <strong id="estSize">analise um vídeo</strong></span>
+      <span>Tamanho: <strong id="estSize">analise um vídeo</strong></span>
       <span class="muted small" id="estNote"></span>
     </div>
 
@@ -215,7 +215,7 @@
         <div class="name-row">
           <input id="batchFolderName" placeholder="ZYPA lote" spellcheck="false" maxlength="60" aria-describedby="batchFolderHint" />
         </div>
-        <span class="hint" id="batchFolderHint">Vários arquivos: todos caem nessa pasta nova, dentro de onde salvar.</span>
+        <span class="hint" id="batchFolderHint">Todos os arquivos caem nessa pasta.</span>
       </div>
       <div class="field" id="filenameField">
         <label for="filename">Nome do arquivo</label>
@@ -253,7 +253,7 @@
   </section>
 
   <footer class="foot">
-    <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button type="button" class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ verificar atualizações</button></span>
+    <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button type="button" class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ atualizações</button></span>
     <span class="muted small"><span id="licenseFootLabel"></span> · <button type="button" class="linklike" id="btnLicenseOpen" title="Ver ou trocar a chave de licença">licença</button> · yt-dlp + ffmpeg</span>
   </footer>
 </main>
@@ -263,8 +263,8 @@
   <h3 id="lowQualityTitle">Qualidade mínima?</h3>
   <p id="lowQualityText"></p>
   <div class="dialog-btns">
-    <button type="button" class="btn ghost" id="btnLowQualityKeep">Usar a mínima mesmo assim</button>
-    <button type="button" class="btn primary" id="btnLowQualityBetter">Trocar para uma melhor</button>
+    <button type="button" class="btn ghost" id="btnLowQualityKeep">Usar a mínima</button>
+    <button type="button" class="btn primary" id="btnLowQualityBetter">Usar uma melhor</button>
   </div>
 </dialog>
 

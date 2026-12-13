@@ -111,7 +111,7 @@ function currentEstimate() {
   }
   const b = (info.sizes || {})[state.quality] || 0;
   const label = state.quality === 'best' ? 'máxima' : state.quality + 'p';
-  return { bytes: b, note: b ? `MP4 ${label} · vídeo + áudio` : 'tamanho indisponível p/ esta qualidade' };
+  return { bytes: b, note: b ? `MP4 ${label} · vídeo + áudio` : 'sem tamanho pra esta qualidade' };
 }
 function updateEstimate() {
   const { bytes, note } = currentEstimate();
@@ -240,7 +240,7 @@ function applyQualityAvailability() {
     b.disabled = !ok || state.mode === 'mp3';
     b.style.opacity = ok ? '1' : '.3';
     // "Disponível" honesto: 360p num vídeo 144p baixa 144p, e diz isso.
-    b.title = !ok ? 'Não disponível neste vídeo'
+    b.title = !ok ? 'Não tem neste vídeo'
       : nearest < q ? `Neste vídeo baixa em ${nearest}p (o maior até ${q}p)` : '';
   });
 }
@@ -263,8 +263,8 @@ function confirmLowestQuality(mode) {
   lowQualityMode = mode;
   const isMp3 = mode === 'mp3';
   $('lowQualityText').textContent = isMp3
-    ? '64 kbps é a menor qualidade: o áudio fica bem pior, abafado. Quer usar mesmo assim ou trocar para 192 kbps (recomendado)?'
-    : '360p é a menor qualidade: a imagem fica bem pior, borrada em tela grande. Quer usar mesmo assim ou trocar para 720p?';
+    ? '64 kbps soa abafado. Usar mesmo assim ou trocar pra 192 kbps?'
+    : '360p fica borrado em tela grande. Usar mesmo assim ou trocar pra 720p?';
   const dlg = $('lowQualityDialog');
   return new Promise((resolve) => {
     lowQualityResolve = resolve;
@@ -329,23 +329,23 @@ $('btnFolder').onclick = async () => {
     if (f) {
       $('folder').value = f;
       toast(queueRunning
-        ? 'Pasta nova vale para o próximo lote — o lote atual continua na pasta anterior'
+        ? 'Pasta nova vale pro próximo lote. Este continua na anterior.'
         : 'Pasta definida ✓');
     }
   } catch (e) {
-    toast(e.message || 'Não foi possível escolher a pasta.');
+    toast(e.message || 'Não deu pra escolher a pasta.');
   }
 };
 async function openFolderVisible() {
   try {
     const ok = await window.zypa.openFolder();
-    if (ok === false) toast('Não foi possível abrir a pasta. Ela pode ter sido movida — escolha de novo.');
+    if (ok === false) toast('Não achei essa pasta. Escolhe de novo.');
   } catch (e) {
-    toast((e && e.message) || 'Não foi possível abrir a pasta.');
+    toast((e && e.message) || 'Não deu pra abrir a pasta.');
   }
 }
 $('btnOpenFolder').onclick = async () => {
-  if (!$('folder').value) return toast('Escolha uma pasta primeiro');
+  if (!$('folder').value) return toast('Escolhe uma pasta primeiro');
   await openFolderVisible();
 };
 let pasteBusy = false;
@@ -375,9 +375,9 @@ $('btnCopyPasteDiag').onclick = async () => {
   if (!lastPasteDiagnostic) return;
   try {
     await window.zypa.writeClipboard(lastPasteDiagnostic);
-    toast('Diagnóstico copiado ✓ (sem o conteúdo da área de transferência)');
+    toast('Copiado ✓');
   } catch {
-    toast('Não foi possível copiar o diagnóstico');
+    toast('Não deu pra copiar');
   }
 };
 $('btnPaste').onclick = async () => {
@@ -400,8 +400,8 @@ $('btnPaste').onclick = async () => {
       showPasteDiag({
         kind: 'erro-de-leitura', kindLabel: 'erro ao ler a área de transferência',
         errorCode: (e && e.code) || 'IPC', fallback
-      }, 'Não consegui ler a área de transferência');
-      toast('Não foi possível ler a área de transferência — tente Ctrl+V no campo');
+      }, 'Não consegui ler o que você copiou');
+      toast('Não consegui ler. Tenta Ctrl+V no campo.');
       return;
     }
     let text = sanitize(clip && clip.text);
@@ -434,13 +434,13 @@ $('btnPaste').onclick = async () => {
         ? api.pasteFailureKind({ ...diagInfo, fallbackError })
         : 'unreadable';
       if (kind === 'empty') {
-        toast('A área de transferência está vazia — copie um link do YouTube e toque em Colar de novo');
+        toast('Nada copiado ainda. Copia um link e toca em Colar.');
       } else {
         showPasteDiag({
           ...diagInfo, kind,
-          kindLabel: 'há conteúdo, mas nenhum formato rendeu texto/link'
-        }, 'Não consegui aproveitar o que foi copiado');
-        toast('Não consegui ler um link do que foi copiado — detalhes abaixo do campo');
+          kindLabel: 'copiado, mas sem texto aproveitável'
+        }, 'Não consegui aproveitar a cópia');
+        toast('Não achei link na cópia. Detalhes abaixo do campo.');
       }
       return;
     }
@@ -448,15 +448,15 @@ $('btnPaste').onclick = async () => {
     if (!plan || plan.action === 'empty' || plan.action === 'invalid') {
       showPasteDiag({
         ...diagInfo, kind: 'sem-link-valido',
-        kindLabel: 'texto lido, mas sem link válido do YouTube'
-      }, 'O texto copiado não tem um link válido do YouTube');
-      toast('A área de transferência não contém um link válido do YouTube — nada foi colado');
+        kindLabel: 'texto sem link do YouTube'
+      }, 'Isso não tem link do YouTube');
+      toast('Sem link do YouTube na cópia. Nada colado.');
       return;
     }
     if (clip && clip.truncated) {
       toast(clip.preservedUrls
-        ? 'Texto copiado era gigante e foi cortado, mas os links foram preservados — confira a fila'
-        : 'A área de transferência era grande demais e foi cortada — confira se todos os links entraram');
+        ? 'Texto enorme: cortei o excesso, os links ficaram. Confere a fila.'
+        : 'Texto enorme e cortado. Confere se entrou tudo.');
     }
     if (plan.action === 'batch') {
       const stats = addLinksToQueue(plan.parsed);
@@ -470,14 +470,14 @@ $('btnPaste').onclick = async () => {
       invalidatePreview();
       updateUrlHint();
       $('url').focus();
-      toast('Link colado ✓ Toque em Analisar');
+      toast('Link colado ✓ Agora Analisar.');
     }
   } catch (e) {
     showPasteDiag({
       kind: 'erro-interno', kindLabel: 'erro interno ao colar',
       errorCode: (e && e.code) || '', fallback
     }, 'Não consegui colar');
-    toast('Não foi possível colar — detalhes abaixo do campo');
+    toast('Não deu pra colar. Detalhes abaixo do campo.');
   } finally {
     pasteBusy = false;
     $('btnPaste').disabled = false;
@@ -523,7 +523,7 @@ function showLicenseGate(st, opts = {}) {
   const current = $('licenseCurrent');
   if (cur && cur.active) {
     current.textContent = '✓ ' + licenseSummary(cur) +
-      '. Para trocar de chave (renovação, por exemplo), cole a nova abaixo.';
+      '. Pra trocar, cola a nova abaixo.';
     current.classList.remove('hidden');
   } else {
     current.classList.add('hidden');
@@ -591,19 +591,19 @@ $('btnLicensePaste').onclick = async () => {
   try {
     const r = await window.zypa.readClipboard();
     const text = r && typeof r.text === 'string' ? r.text : '';
-    if (!text.trim()) { showLicenseMsg('A área de transferência está vazia. Copie a chave e toque em Colar de novo.'); return; }
+    if (!text.trim()) { showLicenseMsg('Nada copiado ainda. Copia a chave e toca em Colar.'); return; }
     $('licenseKey').value = extractKeyText(text);
     formatLicenseField();
     showLicenseMsg('');
     $('licenseKey').focus();
   } catch {
-    showLicenseMsg('Não consegui ler a área de transferência. Cole com Ctrl+V no campo da chave.');
+    showLicenseMsg('Não consegui ler. Cola com Ctrl+V no campo.');
   }
 };
 $('btnLicenseActivate').onclick = async () => {
   const btn = $('btnLicenseActivate');
   const key = $('licenseKey').value.trim();
-  if (!key) { showLicenseMsg('Cole a chave que você recebeu na compra para ativar.'); $('licenseKey').focus(); return; }
+  if (!key) { showLicenseMsg('Cola a chave da compra pra ativar.'); $('licenseKey').focus(); return; }
   btn.disabled = true;
   btn.textContent = 'Ativando…';
   showLicenseMsg('');
@@ -612,10 +612,10 @@ $('btnLicenseActivate').onclick = async () => {
     toast('ZYPA ativado ✓' + (st && st.planLabel ? ' Plano ' + st.planLabel : ''));
     await afterLicenseActive(st);
   } catch (e) {
-    showLicenseMsg((e && e.message) || 'Não foi possível ativar. Tente de novo.');
+    showLicenseMsg((e && e.message) || 'Não deu pra ativar. Tenta de novo.');
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Ativar neste computador';
+    btn.textContent = 'Ativar neste PC';
   }
 };
 $('btnLicenseRetry').onclick = async () => {
@@ -631,7 +631,7 @@ $('btnLicenseRetry').onclick = async () => {
       showLicenseGate(st);
     }
   } catch (e) {
-    showLicenseMsg((e && e.message) || 'Não foi possível validar agora. Confira a internet e tente de novo.');
+    showLicenseMsg((e && e.message) || 'Não deu pra validar. Confere a internet e tenta de novo.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Validar de novo';
@@ -680,8 +680,8 @@ if (window.zypa && window.zypa.onInstallProgress) {
     const base = p.tool === 'yt-dlp' ? 10 : 35;
     const span = p.tool === 'yt-dlp' ? 25 : 65;
     const label = (p.phase === 'extraindo' || p.phase === 'pronto')
-      ? 'Finalizando a preparação…'
-      : 'Baixando componente faltante do GitHub (verificado)…';
+      ? 'Quase lá…'
+      : 'Baixando o que falta…';
     setBoot(label, base + ((Number(p.pct) || 0) / 100) * span);
   });
 }
@@ -689,28 +689,28 @@ if (window.zypa && window.zypa.onInstallProgress) {
 async function boot() {
   state.depsReady = false;
   $('boot').classList.remove('done');
-  setBoot('Preparando tudo para você…', 5);
+  setBoot('Preparando…', 5);
   try {
     let d = await window.zypa.checkDependencies();
     if (!d.ytDlp.exists) {
-      setBoot('Baixando o yt-dlp do GitHub (verificado por hash)…', 10);
+      setBoot('Baixando o yt-dlp…', 10);
       await window.zypa.installYtDlp();
       d = await window.zypa.checkDependencies();
     }
     if (!d.ffmpeg.exists || !d.ffprobe.exists) {
-      setBoot('Baixando o ffmpeg do GitHub (verificado por hash)…', 35);
+      setBoot('Baixando o ffmpeg…', 35);
       await window.zypa.installFfmpeg();
       d = await window.zypa.checkDependencies();
     }
-    if (!d.allOk) throw new Error('Não foi possível preparar os componentes. Tente novamente.');
+    if (!d.allOk) throw new Error('Não deu pra preparar. Tenta de novo.');
     state.depsReady = true;
     scheduleTitleFetch(); // fila restaurada sem nome busca em 2º plano
     setBoot('Pronto! ✓', 100);
     setTimeout(() => $('boot').classList.add('done'), 450);
   } catch (e) {
     const msg = e && e.code === 'NETWORK'
-      ? 'Sem conexão no momento. Conecte-se e tente de novo.'
-      : (e && e.message) || 'Não foi possível preparar o app. Tente novamente.';
+      ? 'Sem internet. Conecta e tenta de novo.'
+      : (e && e.message) || 'Não deu pra preparar. Tenta de novo.';
     bootFail(msg);
     if (isLicenseError(e)) showLicenseGateFromError(e);
   }
@@ -747,7 +747,7 @@ $('url').addEventListener('input', invalidatePreview);
 
 async function analyzeCurrent(url) {
   const info = await window.zypa.analyzeUrl(url);
-  if (!info || typeof info !== 'object') throw new Error('Não foi possível ler o vídeo.');
+  if (!info || typeof info !== 'object') throw new Error('Não consegui ler esse vídeo.');
   if (!Array.isArray(info.qualities)) info.qualities = [];
   if (typeof info.title !== 'string') info.title = 'Sem título';
   if (typeof info.channel !== 'string') info.channel = '';
@@ -823,10 +823,10 @@ function updateUrlHint() {
   if (!hint) return;
   const n = parseBatchLinks($('url').value).links.length;
   hint.textContent = n > 1
-    ? `${n} links detectados — ao analisar/colar, eles entram na fila (um download por vez).`
+    ? `${n} links. Vão pra fila, um por vez.`
     : n === 1
-      ? '1 link detectado — toque em Analisar, ou adicione à fila abaixo.'
-      : '1 link: toque em Analisar. Vários links colados: entram na fila automaticamente.';
+      ? 'Um link. Toca em Analisar, ou joga na fila.'
+      : 'Um link: Analisar. Vários: vão pra fila sozinhos.';
 }
 $('url').addEventListener('input', updateUrlHint);
 
@@ -834,7 +834,7 @@ let analyzeBusy = false;
 $('btnAnalyze').onclick = async () => {
   if (analyzeBusy) return;
   const url = $('url').value.trim();
-  if (!url) return toast('Cole um link primeiro');
+  if (!url) return toast('Cola um link primeiro');
   const parsedMany = parseBatchLinks(url);
   if (parsedMany.links.length > 1) {
     const stats = addLinksToQueue(parsedMany);
@@ -858,7 +858,7 @@ $('btnAnalyze').onclick = async () => {
     toast('Vídeo encontrado ✓');
   } catch (e) {
     if (isLicenseError(e)) showLicenseGateFromError(e);
-    $('analyzeError').textContent = (e && e.message) || 'Não foi possível ler o vídeo.';
+    $('analyzeError').textContent = (e && e.message) || 'Não consegui ler esse vídeo.';
     $('analyzeError').classList.remove('hidden');
   } finally {
     analyzeBusy = false;
@@ -983,7 +983,7 @@ function restoreQueue() {
     if (queue.length) {
       renderQueue();
       const pending = queue.filter((q) => q.status === 'queued').length;
-      if (pending) toast(`Fila restaurada: ${pending} vídeo(s) aguardando`);
+      if (pending) toast(`Fila de volta: ${pending} esperando`);
     }
   } catch {}
 }
@@ -1050,7 +1050,7 @@ function reportQueueStats(stats, parsed, detectedMany) {
   if (stats.truncated) parts.push('limite de 1000 links por vez atingido');
   if (stats.capped) parts.push(`fila cheia (máx. ${QUEUE_MAX}) — ${stats.capped} não entraram`);
   if (stats.playlists) parts.push(`${stats.playlists} link(s) de playlist/canal ignorado(s) — cole links de vídeos`);
-  toast(parts.length ? parts.join(' · ') : 'Nenhum link válido do YouTube encontrado');
+  toast(parts.length ? parts.join(' · ') : 'Nenhum link do YouTube aí');
   if (stats.added) {
     $('queuePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -1244,8 +1244,8 @@ function fillQueueTools(item, tools) {
     mk('Mostrar', 'Mostrar na pasta', async () => {
       try {
         const ok = await window.zypa.showInFolder(item.file);
-        if (ok === false) toast('Arquivo não encontrado na pasta atual.');
-      } catch { toast('Arquivo não encontrado.'); }
+        if (ok === false) toast('Não achei o arquivo nessa pasta.');
+      } catch { toast('Não achei o arquivo.'); }
     });
   }
   if (item.status === 'error') {
@@ -1257,8 +1257,8 @@ function fillQueueTools(item, tools) {
     mk('Copiar', 'Copiar detalhes do erro', async () => {
       try {
         await window.zypa.writeClipboard(String(item.error || '').slice(0, 60000));
-        toast('Detalhes copiados');
-      } catch { toast('Não foi possível copiar'); }
+        toast('Copiado ✓');
+      } catch { toast('Não deu pra copiar'); }
     });
     const cls = batchApi().classifyQueueError
       ? batchApi().classifyQueueError(item.errorCode) : { suggestUpdate: false };
@@ -1271,9 +1271,9 @@ function fillQueueTools(item, tools) {
           await settleTitleFetch();
           try {
             await window.zypa.updateYtdlp();
-            toast('yt-dlp atualizado ✓ Use ↻ Tentar neste item');
+            toast('yt-dlp atualizado ✓ Tenta de novo neste item.');
           } catch (ue) {
-            toast('Falha ao atualizar: ' + ((ue && ue.message) || ue));
+            toast('Não deu pra atualizar: ' + ((ue && ue.message) || ue));
           }
           manualAnalyzeActive = false;
           renderQueue();
@@ -1317,7 +1317,7 @@ function renderQueue() {
   if (counts.error) parts.push(`${counts.error} com erro`);
   if (counts.canceled) parts.push(`${counts.canceled} cancelado(s)`);
   $('queueSummary').textContent = parts.join(' · ');
-  $('queueTitle').textContent = `Fila de downloads (${queue.length})`;
+  $('queueTitle').textContent = `Fila (${queue.length})`;
 
   const btnAll = $('btnBatchDownload');
   btnAll.classList.toggle('hidden', queueRunning || state.downloading || counts.queued === 0);
@@ -1456,9 +1456,9 @@ $('btnBatchAdd').onclick = () => {
 };
 $('btnAddCurrent').onclick = () => {
   const raw = $('url').value.trim();
-  if (!raw) return toast('Cole um link primeiro');
+  if (!raw) return toast('Cola um link primeiro');
   const parsed = parseBatchLinks(raw);
-  if (!parsed.links.length) return toast('Cole um link válido do YouTube');
+  if (!parsed.links.length) return toast('Cola um link do YouTube');
   // já analisado: título E análise vão junto (download não reanalisa)
   const preset = (state.info && state.infoUrl === raw)
     ? { title: state.info.title, info: state.info } : '';
@@ -1471,7 +1471,7 @@ $('btnAddCurrent').onclick = () => {
 };
 $('url').addEventListener('paste', (e) => {
   const text = e.clipboardData && e.clipboardData.getData ? e.clipboardData.getData('text') : '';
-  if (text.length > 2 * 1024 * 1024) toast('Texto colado era grande demais e foi cortado — confira se todos os links entraram');
+  if (text.length > 2 * 1024 * 1024) toast('Texto enorme e cortado. Confere se entrou tudo.');
   const parsed = parseBatchLinks(text);
   if (parsed.links.length > 1) {
     e.preventDefault();
@@ -1502,8 +1502,8 @@ $('btnBatchCancelAll').onclick = async () => {
   if (!mainProcessLikelyActive()) return toast('Cancelando a fila…');
   try {
     const ok = await window.zypa.cancelDownload();
-    toast(ok ? 'Cancelando a fila…' : 'Nenhum download ativo');
-  } catch { toast('Não foi possível cancelar'); }
+    toast(ok ? 'Cancelando a fila…' : 'Nada baixando agora');
+  } catch { toast('Não deu pra cancelar'); }
 };
 
 function snapshotOpts() {
@@ -1572,7 +1572,7 @@ async function runBatch() {
 }
 async function runBatchInner() {
   if (!state.depsReady) {
-    showError('Aguarde a preparação inicial terminar.');
+    showError('Espera a preparação terminar.');
     $('dlError').classList.remove('hidden');
     return;
   }
@@ -1591,7 +1591,7 @@ async function runBatchInner() {
           : `Pasta do lote criada: ${created.name}`);
       }
     } catch (e) {
-      showError((e && e.message) || 'Não foi possível criar a pasta do lote.');
+      showError((e && e.message) || 'Não deu pra criar a pasta do lote.');
       $('dlError').classList.remove('hidden');
       return;
     }
@@ -1759,7 +1759,7 @@ async function runBatchInner() {
           pausedByCircuit = true;
           showError(msg);
           $('dlError').classList.remove('hidden');
-          toast('Lote pausado: a pasta mudou no meio do lote');
+          toast('Lote pausado: a pasta mudou no meio.');
         } else {
           const cls = api.classifyQueueError
             ? api.classifyQueueError(code)
@@ -1778,11 +1778,11 @@ async function runBatchInner() {
               pausedByCircuit = true;
               const rest = queue.filter((q) => q.status === 'queued').length;
               showError(
-                `Lote pausado: ${circuit.count} erros seguidos do mesmo tipo (${cls.class}). ` +
-                `Parece problema sistêmico (limite do YouTube/rede/disco), não dos vídeos. ` +
-                `${rest} item(ns) ficaram na fila. Aguarde alguns minutos, atualize o yt-dlp se for o caso e toque em "Baixar todos" para retomar.`);
+                `Lote pausado: ${circuit.count} erros seguidos (${cls.class}). ` +
+                `Parece limite do YouTube, rede ou disco — não os vídeos. ` +
+                `${rest} ficaram na fila. Espera uns minutos e toca em "Baixar todos".`);
               $('dlError').classList.remove('hidden');
-              toast('Lote pausado por erros repetidos — fila preservada');
+              toast('Lote pausado. A fila ficou guardada.');
             }
           }
         }
@@ -1818,7 +1818,7 @@ async function runBatchInner() {
 
   const stillQueued = queue.filter((q) => q.status === 'queued').length;
   if (stillQueued > 0 && !pausedByCircuit && !cancelAll) {
-    toast(`${stillQueued} item(ns) novo(s) aguardando na fila — toque em "Baixar todos" para baixar`);
+    toast(`${stillQueued} esperando na fila. Toca em "Baixar todos".`);
   }
   if (doneCount || errCount || cancelCount) {
     const bits = [`${doneCount} baixado(s)`];
@@ -1835,7 +1835,7 @@ async function runBatchInner() {
     const strong = document.createElement('strong');
     strong.textContent = 'Concluído!';
     ok.appendChild(strong);
-    ok.appendChild(document.createTextNode(` ${doneCount} vídeo(s) na fila foram salvos.`));
+    ok.appendChild(document.createTextNode(` ${doneCount} salvos.`));
     const btn = document.createElement('button');
     btn.className = 'mini';
     btn.textContent = 'Abrir pasta';
@@ -1862,9 +1862,9 @@ async function downloadCurrent() {
     return;
   }
   const url = $('url').value.trim();
-  if (!url) return toast('Cole o link do vídeo');
+  if (!url) return toast('Cola o link do vídeo');
   if (!state.depsReady) {
-    showError('Aguarde a preparação inicial terminar.');
+    showError('Espera a preparação terminar.');
     $('dlError').classList.remove('hidden');
     return;
   }
@@ -1888,7 +1888,7 @@ async function downloadCurrent() {
     if (cancelCurrent) throw { code: 'CANCELED', message: 'Cancelado.' };
     const est = currentEstimate();
     if (est.bytes > 3.8 * 1073741824) {
-      toast('Arquivo maior que ~3,8 GB: se o destino for pen drive FAT32, ele não aceita — use NTFS/exFAT ou qualidade menor');
+      toast('Mais de 3,8 GB: pen drive FAT32 não aceita. Usa NTFS/exFAT ou qualidade menor.');
     }
     const r = await performDownload(
       url,
@@ -1896,7 +1896,7 @@ async function downloadCurrent() {
       snapshotOpts(),
       { expectedFolder: $('folder').value, estimatedBytes: est.bytes }
     );
-    if (r.renamed) toast(`Já existia arquivo com esse nome — salvei como ${r.savedAs}`);
+    if (r.renamed) toast(`Esse nome já existia. Salvei como ${r.savedAs}.`);
     if (r.warning) toast(r.warning);
     $('barDl').parentElement.classList.remove('converting');
     setBarIndeterminate($('barDl').parentElement, false);
@@ -1923,8 +1923,8 @@ async function downloadCurrent() {
     btn.onclick = async () => {
       try {
         const ok = await window.zypa.showInFolder();
-        if (ok === false) toast('Arquivo não encontrado na pasta atual.');
-      } catch { toast('Arquivo não encontrado.'); }
+        if (ok === false) toast('Não achei o arquivo nessa pasta.');
+      } catch { toast('Não achei o arquivo.'); }
     };
     $('dlSuccess').append(ok, nm, document.createTextNode(' '), btn);
     $('dlSuccess').classList.remove('hidden');
@@ -1952,9 +1952,9 @@ async function downloadCurrent() {
           await settleTitleFetch();
           try {
             await window.zypa.updateYtdlp();
-            toast('yt-dlp atualizado ✓ Tente de novo');
+            toast('yt-dlp atualizado ✓ Tenta de novo.');
           } catch (ue) {
-            toast('Falha ao atualizar: ' + (ue.message || ue));
+            toast('Não deu pra atualizar: ' + (ue.message || ue));
           }
           manualAnalyzeActive = false;
           scheduleTitleFetch();
@@ -1968,8 +1968,8 @@ async function downloadCurrent() {
       c.className = 'mini';
       c.textContent = 'Copiar detalhes';
       c.onclick = async () => {
-        try { await window.zypa.writeClipboard(msg); toast('Detalhes copiados'); }
-        catch { toast('Não foi possível copiar'); }
+        try { await window.zypa.writeClipboard(msg); toast('Copiado ✓'); }
+        catch { toast('Não deu pra copiar'); }
       };
       $('dlError').appendChild(document.createElement('br'));
       $('dlError').appendChild(c);
@@ -1985,12 +1985,12 @@ $('btnCancel').onclick = async () => {
   try {
     const ok = await window.zypa.cancelDownload();
     if (queueRunning) {
-      toast(ok ? 'Cancelando o vídeo atual…' : 'Nenhum download ativo');
+      toast(ok ? 'Cancelando este vídeo…' : 'Nada baixando agora');
     } else {
-      toast(ok ? 'Cancelado' : 'Nenhum download ativo');
+      toast(ok ? 'Cancelado' : 'Nada baixando agora');
     }
   } catch {
-    toast('Não foi possível cancelar');
+    toast('Não deu pra cancelar');
   }
 };
 
@@ -2032,7 +2032,7 @@ async function doDownloadUpdate() {
     $('btnUpdateAction').disabled = false;
     $('btnUpdateAction').textContent = 'Tentar de novo';
     $('updProgWrap').classList.add('hidden');
-    toast(e.message || 'Falha ao baixar a atualização.');
+    toast(e.message || 'Não deu pra baixar a atualização.');
   }
 }
 function showAvailable(v, notes, size) {
@@ -2062,7 +2062,7 @@ if (window.zypa && window.zypa.onUpdateProgress) {
   });
 }
 $('btnCheckUpdate').onclick = async () => {
-  toast('Verificando atualizações…');
+  toast('Procurando atualização…');
   try {
     const r = await window.zypa.checkForUpdates();
     if (r && r.status === 'available' && typeof r.version === 'string') {
@@ -2070,12 +2070,12 @@ $('btnCheckUpdate').onclick = async () => {
     } else if (r && r.status === 'latest') {
       toast(`ZYPA atualizado ✓ (v${typeof r.version === 'string' ? r.version : '—'})`);
     } else if (r && r.status === 'disabled') {
-      toast('Canal de atualização não configurado.');
+      toast('Atualização não configurada.');
     } else {
-      toast((r && r.message) || 'Não foi possível verificar agora.');
+      toast((r && r.message) || 'Não deu pra verificar agora.');
     }
   } catch {
-    toast('Não foi possível verificar agora.');
+    toast('Não deu pra verificar agora.');
   }
 };
 
@@ -2122,7 +2122,7 @@ async function loadSettings() {
   // a tela de ativação explica e o resto espera.
   let lic = null;
   try {
-    setBoot('Conferindo sua licença…', 5);
+    setBoot('Conferindo a licença…', 5);
     lic = await window.zypa.getLicenseStatus(false);
   } catch {}
   state.license = lic;
@@ -2132,7 +2132,7 @@ async function loadSettings() {
   } else {
     $('boot').classList.add('done');
     showLicenseGate(lic, lic ? {} : {
-      message: 'Não consegui conferir a licença agora. Feche e abra o ZYPA; se continuar, fale com quem te vendeu.'
+      message: 'Não consegui conferir a licença. Fecha e abre o ZYPA.'
     });
   }
 })();

@@ -360,5 +360,5 @@ test('diagnóstico na tela + botão copiar + caminho do log exposto', () => {
   assert.match(renderer, /writeClipboard\(lastPasteDiagnostic\)/);
   assert.match(src('main.js'), /logPath: \(logger && logger\.file\)/);
   // o aviso de vazia só sai pelo ramo kind === 'empty'
-  assert.match(renderer, /if \(kind === 'empty'\) \{\s*toast\('A área de transferência está vazia/);
+  assert.match(renderer, /if \(kind === 'empty'\) \{\s*toast\('Nada copiado ainda/);
 });

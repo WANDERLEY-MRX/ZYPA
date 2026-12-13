@@ -3,6 +3,13 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.1 — Preto e branco de verdade, texto direto
+
+- **Saiu o azul.** A tela de ativação, o instalador e o app inteiro agora são preto puro e branco puro, nos dois temas. Erro e sucesso também perderam a cor: erro vem com borda grossa, sucesso vem invertido — dá pra ler sem depender de cor.
+- **Menos texto, mais direto.** Abertura, ativação, avisos e erros foram cortados e reescritos do jeito que uma pessoa fala: "Nada copiado ainda. Copia um link e toca em Colar." Preço igual: semana **R$ 7,90**, mês **R$ 14,90**, ano **R$ 24,90**, vitalício **R$ 37,00**.
+- **Pacote mais fechado.** O código que vai dentro do app agora é minificado, sem comentários e sem mapa de fonte, com a integridade do pacote conferida pelo próprio Electron. Quem tem o PC sempre pode inspecionar um app local — por isso a licença continua defendida no servidor: chave em um PC só, sessão assinada e bloqueio online.
+- Inclui tudo da 1.8.0 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.0 — Ativação por chave
 
 - **O ZYPA agora ativa com a sua chave.** Ao abrir pela primeira vez, cole a chave que você recebeu na compra — pode colar a mensagem inteira, o app encontra a chave nela — e toque em **Ativar neste computador**. Cada chave vale para um computador só: se a mesma chave for usada em outro PC, o app explica na hora, sem código de erro. Semana **R$ 7,90**, mês **R$ 14,90**, ano **R$ 24,90** ou vitalício **R$ 37,00**: chama no WhatsApp ou na DM do Instagram **@wanderley.hq**.
