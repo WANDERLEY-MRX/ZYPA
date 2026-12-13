@@ -287,6 +287,18 @@ function closeLowQuality(keepLowest) {
   }
   if (lowQualityResolve) { const r = lowQualityResolve; lowQualityResolve = null; r(keepLowest); }
 }
+// Privacidade (LGPD): abre do rodapé e da tela de ativação.
+function openPrivacy() {
+  const dlg = $('privacyDialog');
+  if (dlg && typeof dlg.showModal === 'function' && !dlg.open) {
+    dlg.showModal();
+    $('btnPrivacyClose').focus();
+  }
+}
+$('btnPrivacy').onclick = openPrivacy;
+$('btnPrivacyLicense').onclick = openPrivacy;
+$('btnPrivacyClose').onclick = () => $('privacyDialog').close();
+
 $('btnLowQualityKeep').onclick = () => closeLowQuality(true);
 $('btnLowQualityBetter').onclick = () => closeLowQuality(false);
 // Esc/clique fora NÃO aceita a menor qualidade: cai para a melhor.

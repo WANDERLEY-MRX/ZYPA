@@ -3,6 +3,11 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.2 — Privacidade sem enrolação
+
+- **Nova tela de privacidade no app**, no rodapé e na tela de ativação: o que sai do seu PC (só a chave, um código embaralhado do PC e a versão do Windows), o que nunca sai (links, fila, histórico, arquivos), por quanto tempo fica guardado e como pedir pra apagar. Curta, direta e em preto e branco, como o resto do app.
+- Inclui tudo da 1.8.1 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.1 — Preto e branco de verdade, texto direto
 
 - **Saiu o azul.** A tela de ativação, o instalador e o app inteiro agora são preto puro e branco puro, nos dois temas. Erro e sucesso também perderam a cor: erro vem com borda grossa, sucesso vem invertido — dá pra ler sem depender de cor.

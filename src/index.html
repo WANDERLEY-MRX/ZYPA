@@ -51,7 +51,7 @@
       <button type="button" class="btn ghost hidden" id="btnLicenseRetry">Validar de novo</button>
       <button type="button" class="btn ghost hidden" id="btnLicenseBack">Voltar</button>
     </div>
-    <p class="muted small license-foot">Sem chave? Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong>. Chama no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Trocou de PC? Chama lá também.</p>
+    <p class="muted small license-foot">Sem chave? Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong>. Chama no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Trocou de PC? Chama lá também. <button type="button" class="linklike" id="btnPrivacyLicense">Privacidade</button></p>
   </div>
 </div>
 
@@ -254,7 +254,7 @@
 
   <footer class="foot">
     <span class="muted small">ZYPA · preto & branco · <span id="verLabel"></span> · <button type="button" class="linklike" id="btnCheckUpdate" title="Verificar nova versão">↻ atualizações</button></span>
-    <span class="muted small"><span id="licenseFootLabel"></span> · <button type="button" class="linklike" id="btnLicenseOpen" title="Ver ou trocar a chave de licença">licença</button> · yt-dlp + ffmpeg</span>
+    <span class="muted small"><span id="licenseFootLabel"></span> · <button type="button" class="linklike" id="btnLicenseOpen" title="Ver ou trocar a chave de licença">licença</button> · <button type="button" class="linklike" id="btnPrivacy">privacidade</button> · yt-dlp + ffmpeg</span>
   </footer>
 </main>
 
@@ -265,6 +265,33 @@
   <div class="dialog-btns">
     <button type="button" class="btn ghost" id="btnLowQualityKeep">Usar a mínima</button>
     <button type="button" class="btn primary" id="btnLowQualityBetter">Usar uma melhor</button>
+  </div>
+</dialog>
+
+<dialog id="privacyDialog" aria-labelledby="privacyTitle">
+  <h3 id="privacyTitle">Privacidade, sem enrolação</h3>
+  <p>Quem responde pelos dados é o Wanderley, no <strong>@wanderley.hq</strong>.</p>
+  <h4>O que sai do seu PC</h4>
+  <p>Só na ativação e na validação da licença:</p>
+  <ul>
+    <li>Sua chave, pra conferir o plano.</li>
+    <li>Um código deste PC: é um hash (um resumo embaralhado) do identificador do Windows. O identificador de verdade nunca sai daqui.</li>
+    <li>A versão do Windows e a arquitetura (x64), pra você reconhecer o PC ativado.</li>
+    <li>Seu IP chega no servidor como em qualquer site. Lá, ele fica guardado só como hash, pra travar abuso.</li>
+  </ul>
+  <h4>Pra quê</h4>
+  <p>Ativar 1 chave em 1 PC, renovar sua sessão e bloquear chave vazada. Na LGPD, isso é cumprir o contrato com você (art. 7º, V) e cuidar da segurança (art. 7º, IX).</p>
+  <h4>O que nunca sai</h4>
+  <p>Links, títulos, fila, histórico de downloads, arquivos, seu nome e seu e-mail. Sem conta, sem rastreamento, sem anúncio. Pra baixar, o app fala com o YouTube; pra atualizar, com o GitHub — como qualquer programa.</p>
+  <h4>O que fica no seu PC</h4>
+  <p>Tema, pasta, fila e a sessão da licença, criptografada pelo Windows. Sua chave não fica guardada. O log local não guarda chave, caminho nem link inteiro.</p>
+  <h4>Quanto tempo</h4>
+  <p>No servidor, enquanto sua licença existir. No PC, até você apagar os dados do app — desinstalar não apaga, pra sua fila não sumir.</p>
+  <h4>Seus direitos</h4>
+  <p>Você pode saber o que está guardado, corrigir, pedir pra apagar e reclamar na ANPD. Chama na DM do <strong>@wanderley.hq</strong> ou no WhatsApp que a gente resolve.</p>
+  <p class="muted small">Atualizado em 13/12/2026. Se algo importante mudar, aviso aqui no app.</p>
+  <div class="dialog-btns">
+    <button type="button" class="btn primary" id="btnPrivacyClose">Entendi</button>
   </div>
 </dialog>
 
