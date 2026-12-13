@@ -220,7 +220,8 @@ test('q: token adulterado (corpo, assinatura ou chave errada) é recusado', () =
   payload.licenseExpiresAt = null;
   const forged = Buffer.from(JSON.stringify(payload)).toString('base64url') + '.' + sig;
   assert.strictEqual(lic.verifyLicenseToken(forged, panel.publicKeyPem), null);
-  assert.strictEqual(lic.verifyLicenseToken(body + '.' + sig.slice(0, -2) + 'AA', panel.publicKeyPem), null);
+  const sigFlip = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
+  assert.strictEqual(lic.verifyLicenseToken(body + '.' + sigFlip, panel.publicKeyPem), null);
   const other = crypto.generateKeyPairSync('ed25519');
   assert.strictEqual(lic.verifyLicenseToken(token,
     other.publicKey.export({ type: 'spki', format: 'pem' }).toString()), null);
