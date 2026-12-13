@@ -186,7 +186,7 @@ test('q: fingerprint do MachineGuid é hash estável e não carrega o GUID', () 
 test('q: URL real do painel configura; env só fora do empacotado; http só localhost dev', () => {
   assert.deepStrictEqual(
     lic.resolveServerUrl({ configUrl: config.LICENSE_SERVER_URL, isPackaged: true }),
-    { url: 'https://lovable-project-studio-367.lovable.app', configured: true });
+    { url: 'https://zypa.lovable.app', configured: true });
   assert.deepStrictEqual(
     lic.resolveServerUrl({ configUrl: 'https://SEU-PAINEL-ZYPA.vercel.app', isPackaged: true }),
     { url: null, configured: false });
@@ -199,7 +199,7 @@ test('q: URL real do painel configura; env só fora do empacotado; http só loca
   }).url, 'http://localhost:3000');
   assert.strictEqual(lic.resolveServerUrl({
     configUrl: config.LICENSE_SERVER_URL, envUrl: 'http://localhost:3000', isPackaged: true
-  }).url, 'https://lovable-project-studio-367.lovable.app');
+  }).url, 'https://zypa.lovable.app');
   assert.strictEqual(lic.resolveServerUrl({
     configUrl: 'http://painel.exemplo.com', isPackaged: false
   }).configured, false);
@@ -520,7 +520,7 @@ test('q: tela de ativação existe, IPC exposto e operações de valor têm trav
   assert.ok(main.includes('safeStorage'), 'token guardado via safeStorage');
   assert.ok(!read('lib/license.js').includes('PRIVATE KEY'), 'nenhum segredo no módulo');
   assert.strictEqual(config.LICENSE_SERVER_URL,
-    'https://lovable-project-studio-367.lovable.app', 'URL real do painel');
+    'https://zypa.lovable.app', 'URL real do painel');
   assert.ok(config.LICENSE_PUBLIC_KEY_PEM.includes('BEGIN PUBLIC KEY'),
     'pin da chave pública do painel');
   assert.ok(html.includes('@wanderley.hq'), 'compra pelo WhatsApp/DM na tela de ativação');
