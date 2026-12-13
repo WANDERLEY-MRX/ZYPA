@@ -9,7 +9,7 @@ Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mã
 - **Depois de ativar, é o ZYPA de sempre.** Sem internet, ele continua funcionando por até 3 dias e renova a sessão sozinho quando a conexão volta. Se a licença vencer ou for bloqueada, o aviso diz exatamente isso — e a chave nova de renovação entra na mesma tela.
 - **Sua chave não fica guardada no PC.** O app guarda só uma sessão assinada e criptografada pelo Windows; atrasar o relógio do computador não estende o uso, e a chave nunca aparece em arquivo nem em log.
 - O plano e o vencimento ficam visíveis no rodapé do app, e tocar em **licença** abre a tela para ver ou trocar a chave quando quiser.
-- Inclui tudo da 1.7.5 abaixo.
+- Inclui tudo da 1.7.5 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
 
 ## 1.7.5 — Troca de tema que varre a tela
 
