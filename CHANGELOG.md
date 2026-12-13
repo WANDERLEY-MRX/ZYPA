@@ -3,6 +3,14 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.0 — Ativação por chave
+
+- **O ZYPA agora ativa com a sua chave.** Ao abrir pela primeira vez, cole a chave que você recebeu na compra — pode colar a mensagem inteira, o app encontra a chave nela — e toque em **Ativar neste computador**. Cada chave vale para um computador só: se a mesma chave for usada em outro PC, o app explica na hora, sem código de erro. Semana **R$ 7,90**, mês **R$ 14,90**, ano **R$ 24,90** ou vitalício **R$ 37,00**: chama no WhatsApp ou na DM do Instagram **@wanderley.hq**.
+- **Depois de ativar, é o ZYPA de sempre.** Sem internet, ele continua funcionando por até 3 dias e renova a sessão sozinho quando a conexão volta. Se a licença vencer ou for bloqueada, o aviso diz exatamente isso — e a chave nova de renovação entra na mesma tela.
+- **Sua chave não fica guardada no PC.** O app guarda só uma sessão assinada e criptografada pelo Windows; atrasar o relógio do computador não estende o uso, e a chave nunca aparece em arquivo nem em log.
+- O plano e o vencimento ficam visíveis no rodapé do app, e tocar em **licença** abre a tela para ver ou trocar a chave quando quiser.
+- Inclui tudo da 1.7.5 abaixo.
+
 ## 1.7.5 — Troca de tema que varre a tela
 
 - **Alternar claro/escuro virou um momento.** Ao tocar em Claro ou Escuro, o tema novo nasce no botão e varre a interface inteira numa onda circular — fundo, cartões, textos e superfícies mudando juntos, com um anel de luz acompanhando a borda. Dá para ver a troca acontecendo, sem piscar e sem travar: a animação roda no compositor gráfico e o app continua responsivo durante ela.

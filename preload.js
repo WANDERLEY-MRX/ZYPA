@@ -82,6 +82,12 @@ contextBridge.exposeInMainWorld('zypa', {
   },
   writeClipboard: (text) => invoke('clipboard:write', typeof text === 'string' ? text : ''),
   getThemeSystem: () => invoke('get-theme-system'),
+  // Licença: o renderer só recebe status (plano/prazos) — chave vai uma
+  // vez para o main ativar e nunca volta; token nunca sai do main.
+  getLicenseStatus: (force) => invoke('license-status', force === true),
+  activateLicense: (key) => invoke('license-activate', typeof key === 'string' ? key.slice(0, 512) : ''),
+  validateLicense: () => invoke('license-validate'),
+  onLicenseChanged: (cb) => on('license-changed', cb),
   checkForUpdates: () => invoke('check-for-updates'),
   downloadUpdate: () => invoke('download-update'),
   onUpdate: (cb) => on('update-event', cb),

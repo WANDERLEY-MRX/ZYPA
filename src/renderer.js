@@ -13,7 +13,8 @@ const state = {
   depsReady: false,
   updateConfigured: false,
   appVersion: '',
-  logPath: ''
+  logPath: '',
+  license: null
 };
 const MP3_KBPS = { '320K': 320, '256K': 256, '192K': 192, '128K': 128, '96K': 96, '64K': 64 };
 
@@ -485,6 +486,175 @@ $('btnPaste').onclick = async () => {
 };
 $('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); updateUrlHint(); $('url').focus(); };
 
+// ---------- LICENÇA (ativação: 1 chave = 1 computador) ----------
+// A trava de verdade fica no processo principal; aqui é a tela e as
+// mensagens. Status nunca traz chave nem token — só plano e prazos.
+function fmtLicenseDate(iso) {
+  const ms = Date.parse(iso || '');
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+function licenseSummary(st) {
+  if (!st) return '';
+  const plan = st.planLabel ? 'Licença ' + st.planLabel : 'Licença ativa';
+  const exp = st.licenseExpiresAt
+    ? 'vence em ' + fmtLicenseDate(st.licenseExpiresAt)
+    : (st.plan === 'vitalicio' ? 'não vence' : '');
+  const key = st.keyPrefix ? 'chave ' + st.keyPrefix + '…' : '';
+  return [plan, exp, key].filter(Boolean).join(' · ');
+}
+function updateLicenseFooter(st) {
+  const el = $('licenseFootLabel');
+  if (!el) return;
+  el.textContent = st && st.active ? licenseSummary(st)
+    : (st && st.configured === false ? 'ativação em breve' : 'sem licença ativa');
+}
+function showLicenseMsg(msg) {
+  const el = $('licenseMsg');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+function showLicenseGate(st, opts = {}) {
+  state.license = st || state.license;
+  const cur = state.license;
+  $('licenseTitle').textContent = cur && cur.active ? 'Sua licença' : 'Ative seu ZYPA';
+  const current = $('licenseCurrent');
+  if (cur && cur.active) {
+    current.textContent = '✓ ' + licenseSummary(cur) +
+      '. Para trocar de chave (renovação, por exemplo), cole a nova abaixo.';
+    current.classList.remove('hidden');
+  } else {
+    current.classList.add('hidden');
+  }
+  showLicenseMsg(opts.message || (cur && !cur.active ? cur.message : ''));
+  const canRetry = !!(cur && cur.configured !== false && !cur.active &&
+    cur.state && cur.state !== 'needs-activation' && cur.state !== 'not-configured');
+  $('btnLicenseRetry').classList.toggle('hidden', !canRetry);
+  $('btnLicenseBack').classList.toggle('hidden', !(opts.canGoBack && cur && cur.active));
+  $('licenseGate').classList.remove('hidden');
+  setTimeout(() => { try { $('licenseKey').focus(); } catch {} }, 60);
+}
+function hideLicenseGate() {
+  $('licenseGate').classList.add('hidden');
+  showLicenseMsg('');
+}
+function isLicenseError(e) {
+  return !!(e && typeof e.code === 'string' && e.code.startsWith('LICENSE_'));
+}
+async function showLicenseGateFromError(e) {
+  let st = null;
+  try { st = await window.zypa.getLicenseStatus(false); } catch {}
+  showLicenseGate(st, { message: (e && e.message) || (st && st.message) || '' });
+  updateLicenseFooter(st);
+}
+async function afterLicenseActive(st) {
+  state.license = st;
+  updateLicenseFooter(st);
+  hideLicenseGate();
+  $('licenseKey').value = '';
+  if (!state.depsReady) await boot();
+}
+// Formata enquanto digita/cola: ZYPA-XXXXX-XXXXX-XXXXX-XXXXX.
+// Colar a mensagem inteira também funciona — a chave é encontrada nela.
+function extractKeyText(text) {
+  const up = String(text || '').toUpperCase();
+  const m = up.match(/ZYPA[\s-]?[0-9A-Z]{5}(?:[\s-]?[0-9A-Z]{5}){3}/);
+  return m ? m[0] : up.trim();
+}
+function formatLicenseField() {
+  const input = $('licenseKey');
+  const raw = extractKeyText(input.value);
+  const chars = raw.replace(/[^A-Z0-9]/g, '');
+  let body;
+  if (chars.startsWith('ZYPA')) body = chars.slice(4);
+  else if (chars.length <= 4 && 'ZYPA'.startsWith(chars)) { input.value = chars; return; }
+  else body = chars;
+  body = body.slice(0, 20);
+  const groups = body.match(/.{1,5}/g) || [];
+  input.value = 'ZYPA' + groups.map((g) => '-' + g).join('');
+}
+$('licenseKey').addEventListener('input', formatLicenseField);
+$('licenseKey').addEventListener('paste', (ev) => {
+  const text = ev.clipboardData && ev.clipboardData.getData('text');
+  if (typeof text === 'string' && text) {
+    ev.preventDefault();
+    $('licenseKey').value = extractKeyText(text);
+    formatLicenseField();
+  }
+});
+$('licenseKey').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('btnLicenseActivate').click(); }
+});
+$('btnLicensePaste').onclick = async () => {
+  try {
+    const r = await window.zypa.readClipboard();
+    const text = r && typeof r.text === 'string' ? r.text : '';
+    if (!text.trim()) { showLicenseMsg('A área de transferência está vazia. Copie a chave e toque em Colar de novo.'); return; }
+    $('licenseKey').value = extractKeyText(text);
+    formatLicenseField();
+    showLicenseMsg('');
+    $('licenseKey').focus();
+  } catch {
+    showLicenseMsg('Não consegui ler a área de transferência. Cole com Ctrl+V no campo da chave.');
+  }
+};
+$('btnLicenseActivate').onclick = async () => {
+  const btn = $('btnLicenseActivate');
+  const key = $('licenseKey').value.trim();
+  if (!key) { showLicenseMsg('Cole a chave que você recebeu na compra para ativar.'); $('licenseKey').focus(); return; }
+  btn.disabled = true;
+  btn.textContent = 'Ativando…';
+  showLicenseMsg('');
+  try {
+    const st = await window.zypa.activateLicense(key);
+    toast('ZYPA ativado ✓' + (st && st.planLabel ? ' Plano ' + st.planLabel : ''));
+    await afterLicenseActive(st);
+  } catch (e) {
+    showLicenseMsg((e && e.message) || 'Não foi possível ativar. Tente de novo.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Ativar neste computador';
+  }
+};
+$('btnLicenseRetry').onclick = async () => {
+  const btn = $('btnLicenseRetry');
+  btn.disabled = true;
+  btn.textContent = 'Validando…';
+  try {
+    const st = await window.zypa.validateLicense();
+    if (st && st.active) {
+      toast('Licença validada ✓');
+      await afterLicenseActive(st);
+    } else {
+      showLicenseGate(st);
+    }
+  } catch (e) {
+    showLicenseMsg((e && e.message) || 'Não foi possível validar agora. Confira a internet e tente de novo.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Validar de novo';
+  }
+};
+$('btnLicenseBack').onclick = () => hideLicenseGate();
+$('btnLicenseOpen').onclick = async () => {
+  let st = state.license;
+  try { st = await window.zypa.getLicenseStatus(false); } catch {}
+  showLicenseGate(st, { canGoBack: true });
+};
+if (window.zypa && window.zypa.onLicenseChanged) {
+  window.zypa.onLicenseChanged((st) => {
+    if (!st) return;
+    state.license = st;
+    updateLicenseFooter(st);
+    // Bloqueio/vencimento aprendido com o app aberto: a tela aparece.
+    if (!st.active && $('licenseGate').classList.contains('hidden')) {
+      showLicenseGate(st);
+    }
+  });
+}
+
 // ---------- ABERTURA ----------
 function setBoot(text, pct) {
   $('bootText').textContent = text;
@@ -542,6 +712,7 @@ async function boot() {
       ? 'Sem conexão no momento. Conecte-se e tente de novo.'
       : (e && e.message) || 'Não foi possível preparar o app. Tente novamente.';
     bootFail(msg);
+    if (isLicenseError(e)) showLicenseGateFromError(e);
   }
 }
 
@@ -686,6 +857,7 @@ $('btnAnalyze').onclick = async () => {
     await analyzeCurrent(url);
     toast('Vídeo encontrado ✓');
   } catch (e) {
+    if (isLicenseError(e)) showLicenseGateFromError(e);
     $('analyzeError').textContent = (e && e.message) || 'Não foi possível ler o vídeo.';
     $('analyzeError').classList.remove('hidden');
   } finally {
@@ -949,11 +1121,11 @@ function scheduleTitleFetch() {
           const code = (e && e.code) || '';
           if (queue.includes(item) && !item._removing) {
             // BUSY/cancelado não é falha do item: volta p/ pendente e para
-            item.titleState = (code === 'BUSY' || code === 'CANCELED') ? 'pending' : 'failed';
+            item.titleState = (code === 'BUSY' || code === 'CANCELED' || code.startsWith('LICENSE_')) ? 'pending' : 'failed';
             renderQueue();
             persistQueueSoon();
           }
-          if (code === 'BUSY' || code === 'CANCELED') break;
+          if (code === 'BUSY' || code === 'CANCELED' || code.startsWith('LICENSE_')) break;
           const cls = api.classifyQueueError ? api.classifyQueueError(code) : { class: '' };
           // Transitório: volta p/ pendente e tenta de novo (máx. 2 retries)
           // em vez de ficar "Nome não carregado" para sempre na sessão.
@@ -1574,6 +1746,13 @@ async function runBatchInner() {
           item.status = 'canceled';
           item.phase = '';
           cancelCount++;
+        } else if (code.startsWith('LICENSE_')) {
+          item.status = 'queued'; // licença caiu: lote pausa, nada se perde
+          item.phase = '';
+          pausedByCircuit = true;
+          showError(msg);
+          $('dlError').classList.remove('hidden');
+          showLicenseGateFromError(e);
         } else if (code === 'FOLDER_CHANGED') {
           item.status = 'queued'; // volta p/ fila; lote pausa com aviso
           item.phase = '';
@@ -1759,6 +1938,7 @@ async function downloadCurrent() {
       toast('Cancelado');
     } else {
       setStatusChip('erro');
+      if (isLicenseError(e)) showLicenseGateFromError(e);
       showError((msg || 'Falha no download.') +
         (e && e.details ? '\n\nDetalhes:\n' + e.details : ''));
       if (/atualize o yt-dlp/i.test(msg) && window.zypa.updateYtdlp) {
@@ -1938,5 +2118,21 @@ async function loadSettings() {
   } catch {}
   await loadSettings();
   restoreQueue();
-  await boot();
+  // Licença primeiro: sem ativação válida, nem prepara componentes —
+  // a tela de ativação explica e o resto espera.
+  let lic = null;
+  try {
+    setBoot('Conferindo sua licença…', 5);
+    lic = await window.zypa.getLicenseStatus(false);
+  } catch {}
+  state.license = lic;
+  updateLicenseFooter(lic);
+  if (lic && lic.active) {
+    await boot();
+  } else {
+    $('boot').classList.add('done');
+    showLicenseGate(lic, lic ? {} : {
+      message: 'Não consegui conferir a licença agora. Feche e abra o ZYPA; se continuar, fale com quem te vendeu.'
+    });
+  }
 })();

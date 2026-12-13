@@ -16,6 +16,11 @@
   /* Borda/track sobre a barra invertida de atualizacao: >=4.5:1 sobre branco
      e sobre preto (antes color-mix 30% dava 2.12:1 / 2.45:1). */
   --update-line:#767676;
+  /* Azul-marinho forte da ativação (paleta preto/branco/azul escuro):
+     mesmo nos dois temas, texto branco sobre ele passa AA com folga
+     (conferido em test/q-licenca.test.js); a borda --line-strong dá o
+     limite do componente sobre o fundo preto. */
+  --license-navy:#0a1f44; --license-navy-txt:#ffffff;
   --radius:18px; --radius-s:12px;
   --shadow:0 20px 60px rgba(0,0,0,.55);
   /* Movimento (emilkowalski/skills): curvas fortes, nada de ease-in em UI.
@@ -33,6 +38,7 @@
   --error-bg:#fef2f2; --error-txt:#991b1b; --error-line:#dc2626;
   --success-bg:#f0fdf4; --success-txt:#166534; --success-line:#15803d;
   --update-line:#767676;
+  --license-navy:#0a1f44; --license-navy-txt:#ffffff;
   --shadow:0 20px 60px rgba(0,0,0,.12);
 }
 *{box-sizing:border-box}
@@ -459,3 +465,63 @@ html.theme-fade input, html.theme-fade .queue-item{
   html.theme-animating::view-transition-new(root){animation:none!important}
   #themeRing{display:none}
 }
+
+/* ===== ATIVAÇÃO (licença) =====
+   Mesma linguagem da abertura: preto/branco com o azul-marinho forte
+   como assinatura, tipografia fina (400/500, respiro no título) e só
+   tokens já validados AA nos dois temas. Entrada curta, sem travar:
+   o campo nasce clicável. */
+#licenseGate{
+  position:fixed; inset:0; z-index:60;
+  background:var(--bg);
+  display:flex; align-items:center; justify-content:center;
+  padding:24px 18px; overflow:auto;
+  transition:opacity 240ms var(--ease-out);
+  @starting-style{opacity:0}
+}
+.license-box{
+  width:min(460px,94vw); display:flex; flex-direction:column; gap:12px;
+  background:var(--card); border:1px solid var(--line);
+  border-radius:var(--radius); box-shadow:var(--shadow);
+  padding:30px 30px 24px; position:relative;
+}
+.license-theme{position:absolute; top:14px; right:14px}
+.license-logo{
+  background:var(--license-navy); color:var(--license-navy-txt);
+  border:1px solid var(--line-strong);
+  width:58px; height:58px; border-radius:17px; font-size:34px; font-weight:800;
+}
+.license-box h1{
+  margin:4px 0 0; font-size:27px; font-weight:500; letter-spacing:-.4px; line-height:1.15;
+}
+.license-sub{margin:0; font-size:14px; font-weight:400; line-height:1.6; color:var(--muted)}
+.license-sub strong{color:var(--txt); font-weight:600}
+.license-current{
+  margin:0; font-size:13px; line-height:1.55; color:var(--success-txt);
+  background:var(--success-bg); border:1px solid var(--success-line);
+  border-radius:12px; padding:11px 14px;
+}
+.license-msg{
+  font-size:13px; line-height:1.55; color:var(--error-txt);
+  background:var(--error-bg); border:1px solid var(--error-line);
+  border-radius:12px; padding:11px 14px;
+  transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out);
+  @starting-style{opacity:0; transform:translateY(4px)}
+}
+.license-key-box input{
+  font-size:15px; letter-spacing:1.2px; text-transform:uppercase; padding:6px 0;
+}
+.btn.license-primary{
+  background:var(--license-navy); color:var(--license-navy-txt);
+  border:1px solid var(--line-strong); width:100%; margin-top:4px;
+  font-weight:600; letter-spacing:.2px;
+}
+@media (hover:hover) and (pointer:fine){
+  .btn.license-primary:hover{opacity:.92}
+}
+.license-alt{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+.license-alt .btn{flex:1}
+.license-foot{margin:2px 0 0; text-align:center; line-height:1.55}
+/* Reduced motion: a regra global (transition-duration ~0) já cobre o
+   portão de ativação; nenhum bloco novo aqui para não quebrar a leitura
+   do bloco de tema em test/p-tema-animado.test.js. */

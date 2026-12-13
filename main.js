@@ -2,7 +2,7 @@
 
 const {
   app, BrowserWindow, ipcMain, dialog, shell, clipboard,
-  nativeTheme, Menu, session, protocol
+  nativeTheme, Menu, session, protocol, safeStorage, net
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -54,6 +54,10 @@ const batchFolderLib = require('./lib/batch-folder');
 const {
   readClipboardMultiFormat, truncateClipboardText, isClipboardReadAllowed
 } = require('./lib/clipboard-text');
+const os = require('os');
+const { execFile } = require('child_process');
+const licenseLib = require('./lib/license');
+const licenseConfig = require('./lib/license-config');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
 const APP_SCHEME = 'zypa';
@@ -233,6 +237,131 @@ function persistSettings() {
       'Não foi possível salvar as configurações (disco cheio ou sem permissão). Elas valem só nesta sessão.');
   }
   return settings;
+}
+
+// ---------- licença (ativação: 1 chave = 1 PC) ----------
+// O token fica criptografado com safeStorage (DPAPI no Windows) em
+// userData/license.json; a chave nunca é guardada. A trava de verdade
+// fica aqui no processo principal (assertLicensed nas operações de
+// valor) — a tela de ativação é só a parte visível.
+let licenseManager = null;
+let licenseDevicePromise = null;
+
+function getLicenseDevice() {
+  if (!licenseDevicePromise) {
+    licenseDevicePromise = (async () => {
+      let fingerprint = null;
+      if (process.platform === 'win32') {
+        // MachineGuid: estável por instalação do Windows, leitura sem
+        // administrador. Só o hash dele sai do PC (lib/license.js).
+        const regExe = 'C:\\Windows\\System32\\reg.exe';
+        const out = await new Promise((resolve) => {
+          execFile(fs.existsSync(regExe) ? regExe : 'reg.exe',
+            ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
+            { timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true },
+            (err, stdout) => resolve(err ? '' : String(stdout || '')));
+        });
+        fingerprint = licenseLib.fingerprintFromMachineGuid(
+          licenseLib.parseMachineGuidRegOutput(out));
+      }
+      if (!fingerprint) {
+        // Fora do Windows (desenvolvimento) ou GUID ilegível: id
+        // aleatório persistido em userData (lib/license.js). Nada de
+        // hostname/usuário: adivinhável e colide entre PCs iguais.
+        const fallbackId = licenseLib.loadOrCreateFallbackDeviceId(
+          path.join(app.getPath('userData'), 'device-id.json'));
+        fingerprint = fallbackId
+          ? licenseLib.fingerprintFromRawId('fallback-id:' + fallbackId)
+          : licenseLib.fingerprintFromRawId('sem-identidade:' + process.platform + '|' + process.arch);
+      }
+      const platformLabel = process.platform === 'win32' ? 'Windows' : process.platform;
+      const deviceLabel = (platformLabel + ' ' + os.release() + ' · ' + process.arch).slice(0, 120);
+      return { fingerprint, deviceLabel };
+    })();
+  }
+  return licenseDevicePromise;
+}
+
+// Rede da licença via net.request (proxy/certificados do sistema).
+// Redirect não é seguido: a URL configurada é a final; 3xx vira erro
+// claro do servidor. Corpo de resposta com teto; nada de chave/token em log.
+function licenseFetch(url, { method = 'GET', body = null, timeoutMs = 10000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (fn, v) => { if (!settled) { settled = true; clearTimeout(timer); fn(v); } };
+    let req;
+    try {
+      req = net.request({ method, url, redirect: 'manual' });
+    } catch (e) {
+      return reject(e);
+    }
+    const timer = setTimeout(() => {
+      try { req.abort(); } catch {}
+      done(reject, new Error('timeout'));
+    }, timeoutMs);
+    req.setHeader('Accept', 'application/json');
+    req.setHeader('User-Agent', 'ZYPA/' + (ownVersion || '1') + ' (licenca)');
+    let payload = null;
+    if (body != null) {
+      payload = JSON.stringify(body);
+      req.setHeader('Content-Type', 'application/json');
+      req.setHeader('Content-Length', Buffer.byteLength(payload));
+    }
+    req.on('response', (res) => {
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > 64 * 1024) {
+          try { req.abort(); } catch {}
+          done(reject, new Error('resposta grande demais'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        let data = null;
+        try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
+        done(resolve, { status: res.statusCode || 0, data });
+      });
+      res.on('error', (e) => done(reject, e));
+    });
+    req.on('error', (e) => done(reject, e));
+    req.on('abort', () => done(reject, new Error('abortado')));
+    if (payload != null) req.write(payload);
+    req.end();
+  });
+}
+
+function getLicenseManager() {
+  if (licenseManager) return licenseManager;
+  const { url } = licenseLib.resolveServerUrl({
+    configUrl: licenseConfig.LICENSE_SERVER_URL,
+    envUrl: process.env.ZYPA_LICENSE_URL,
+    isPackaged: app.isPackaged
+  });
+  licenseManager = licenseLib.createLicenseManager({
+    file: path.join(app.getPath('userData'), 'license.json'),
+    cipher: {
+      available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+      encrypt: (plain) => safeStorage.encryptString(plain),
+      decrypt: (buf) => safeStorage.decryptString(buf)
+    },
+    fetchImpl: licenseFetch,
+    getDevice: getLicenseDevice,
+    serverUrl: url,
+    pinnedPublicKeyPem: licenseConfig.LICENSE_PUBLIC_KEY_PEM,
+    logger: {
+      info: (...a) => { if (logger) logger.info(...a); },
+      warn: (...a) => { if (logger) logger.warn(...a); },
+      error: (...a) => { if (logger) logger.error(...a); }
+    }
+  });
+  return licenseManager;
+}
+
+async function assertLicensed() {
+  await getLicenseManager().assertActive();
 }
 
 function createWindow() {
@@ -620,6 +749,7 @@ function conversionWarning(file, want) {
 }
 
 async function startDownload(payload) {
+  await assertLicensed();
   // trava SÍNCRONA antes de qualquer await (core-07): duas chamadas
   // simultâneas não passam mais as duas pelo BUSY.
   if (activeProcess || downloadStarting) {
@@ -863,6 +993,21 @@ function boot() {
 
     updater.scheduleSilentCheck(mainWindow, logger);
 
+    // Licença: grava o avanço do relógio-âncora e revalida a cada 6h —
+    // bloqueio pega mesmo com o app aberto o dia inteiro. Download em
+    // andamento não é morto; a trava vale para a próxima operação e a
+    // tela de ativação aparece por cima.
+    const lm = getLicenseManager();
+    const touchTimer = setInterval(() => { try { lm.touch(); } catch {} }, 60 * 1000);
+    if (touchTimer.unref) touchTimer.unref();
+    const revalidateTimer = setInterval(async () => {
+      try {
+        const st = await lm.validateOnline(10000);
+        if (st && st.state !== 'needs-activation') send('license-changed', st);
+      } catch {}
+    }, 6 * 60 * 60 * 1000);
+    if (revalidateTimer.unref) revalidateTimer.unref();
+
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -946,6 +1091,7 @@ function boot() {
   });
 
   handle('install-ytdlp', async () => {
+    await assertLicensed();
     if (activeProcess || downloadStarting || analyzeActive || binOpActive || queueBusy.running) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.installYtDlp((p) => send('install-progress', {
@@ -957,6 +1103,7 @@ function boot() {
   });
 
   handle('install-ffmpeg', async () => {
+    await assertLicensed();
     if (activeProcess || downloadStarting || analyzeActive || binOpActive || queueBusy.running) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.installFfmpeg((p) => send('install-progress', {
@@ -969,6 +1116,7 @@ function boot() {
   });
 
   handle('update-ytdlp', async () => {
+    await assertLicensed();
     if (activeProcess || downloadStarting || analyzeActive || binOpActive || queueBusy.running) throw new AppError('BUSY', 'Aguarde a operação atual terminar.');
     binOpActive = true;
     try { return await binaries.updateYtDlp((p) => send('install-progress', {
@@ -980,6 +1128,7 @@ function boot() {
   });
 
   handle('analyze-url', async (_e, rawUrl) => {
+    await assertLicensed();
     // 🔒 Uma análise por vez; processo rastreado e cancelável (F-01).
     if (analyzeActive || binOpActive || activeProcess || downloadStarting) {
       throw new AppError('BUSY', 'Já existe uma operação em andamento. Aguarde.');
@@ -1237,11 +1386,25 @@ function boot() {
   // Pasta do lote: usuário escolhe ONDE (pasta de destino), app cria a
   // pasta de nome curto lá dentro; todos os arquivos do lote caem nela.
   handle('create-batch-folder', async (_e, rawName) => {
+    await assertLicensed();
     const base = security.normalizeOutputDir(validSettings().outputDir, fs);
     const created = batchFolderLib.createBatchFolder(
       base, typeof rawName === 'string' ? rawName.slice(0, 120) : '', fs, path);
     rememberOutputDir(created.folder);
     return created;
+  });
+
+  // Licença: status/ativar/validar. A chave entra uma vez e nunca volta
+  // ao renderer nem vai para o log (mensagens de erro não a contêm e o
+  // logger ainda apaga o padrão ZYPA-XXXXX-... por garantia).
+  handle('license-status', async (_e, force) =>
+    getLicenseManager().status({ force: force === true }));
+  handle('license-validate', async () => getLicenseManager().validateOnline(45000));
+  handle('license-activate', async (_e, key) => {
+    if (typeof key !== 'string' || key.length > 512) {
+      throw new AppError('LICENSE_INVALID_KEY', 'Chave inválida. Confira se colou a chave inteira e tente de novo.');
+    }
+    return getLicenseManager().activate(key);
   });
 }
 

@@ -139,11 +139,32 @@ https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json
 O manifesto é assinado e o instalador é conferido por SHA-256. Veja
 [docs/ATUALIZACOES.md](docs/ATUALIZACOES.md) e [docs/RELEASE.md](docs/RELEASE.md).
 
+## Ativação por chave
+
+O ZYPA é ativado com uma chave (`ZYPA-XXXXX-XXXXX-XXXXX-XXXXX`), recebida
+na compra. **Cada chave vale para um computador só**: a primeira ativação
+amarra a chave àquele PC e outro PC com a mesma chave é recusado pelo
+servidor de licenças. Planos: semana R$ 7,90, mês R$ 14,90, ano
+R$ 24,90 e vitalício R$ 37,00 — compra pelo WhatsApp ou pela DM do
+Instagram @wanderley.hq.
+
+- Ativar precisa de internet uma vez. Depois, o app funciona offline por
+  até 3 dias e renova a sessão sozinho quando há conexão; bloqueio ou
+  vencimento pegam na hora com internet, e em no máximo 3 dias sem.
+- A chave **não fica guardada** no PC: o app guarda só um token assinado,
+  criptografado pelo Windows (DPAPI). Atrasar o relógio do PC não estende
+  a sessão.
+- Trocou de computador? Peça a liberação da chave para quem te vendeu.
+
 ## Privacidade (o que fica no seu PC)
 
-- Sem conta, sem telemetria, sem servidor do ZYPA.
-- O app guarda só no seu aparelho: configurações (`settings.json`), logs
-  locais com caminhos e tokens removidos, componentes atualizados e
+- Sem conta e sem telemetria. O único servidor do ZYPA é o de licenças,
+  e ele só recebe, na ativação/validação: a chave (na ativação), um
+  **hash** de identificação do PC (nunca o identificador bruto nem dado
+  pessoal) e um rótulo genérico do sistema (ex.: "Windows 10.0 · x64").
+- O app guarda só no seu aparelho: configurações (`settings.json`), a
+  ativação criptografada (`license.json`, sem a chave), logs locais com
+  caminhos, chaves e tokens removidos, componentes atualizados e
   instaladores de atualização já baixados.
 - Instalado: em `%APPDATA%\ZYPA`. Portátil: em `ZYPA-Dados` ao lado do
   executável (ou `%APPDATA%\ZYPA` se a pasta não for gravável).
@@ -153,8 +174,8 @@ O manifesto é assinado e o instalador é conferido por SHA-256. Veja
   YouTube — o Google vê seu IP e os vídeos pedidos, como em qualquer
   download. Parâmetros de rastreio do link (`si=`, `feature=` etc.) são
   removidos antes de qualquer pedido.
-- O projeto Neon criado no início **não é usado** pelo app (ele é 100% local);
-  está reservado/sem uso até decisão do mantenedor.
+- O projeto Neon criado no início **não é usado** pelo app; está
+  reservado/sem uso até decisão do mantenedor.
 
 ## Privacidade do mantenedor (histórico do repo)
 
