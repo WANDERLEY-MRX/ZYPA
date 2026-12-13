@@ -254,9 +254,13 @@ function getLicenseDevice() {
       if (process.platform === 'win32') {
         // MachineGuid: estável por instalação do Windows, leitura sem
         // administrador. Só o hash dele sai do PC (lib/license.js).
+        // Caminho absoluto sempre: 'reg.exe' solto resolveria pelo
+        // PATH e um executável plantado numa pasta do PATH rodaria
+        // no lugar do reg do Windows.
         const regExe = 'C:\\Windows\\System32\\reg.exe';
         const out = await new Promise((resolve) => {
-          execFile(fs.existsSync(regExe) ? regExe : 'reg.exe',
+          if (!fs.existsSync(regExe)) return resolve('');
+          execFile(regExe,
             ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
             { timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true },
             (err, stdout) => resolve(err ? '' : String(stdout || '')));
@@ -270,14 +274,24 @@ function getLicenseDevice() {
         // hostname/usuário: adivinhável e colide entre PCs iguais.
         const fallbackId = licenseLib.loadOrCreateFallbackDeviceId(
           path.join(app.getPath('userData'), 'device-id.json'));
-        fingerprint = fallbackId
-          ? licenseLib.fingerprintFromRawId('fallback-id:' + fallbackId)
-          : licenseLib.fingerprintFromRawId('sem-identidade:' + process.platform + '|' + process.arch);
+        if (!fallbackId) {
+          // 🔒 Sem identidade própria, NUNCA um fingerprint constante
+          // de plataforma: ele seria igual em todo PC nessa situação,
+          // a chave amarraria nesse valor compartilhado e ativaria
+          // em qualquer outro PC igual. Falhar fechado e explicar.
+          throw new AppError('LICENSE_DEVICE',
+            'Não consegui identificar este computador pra licença. Fecha e abre o ZYPA; se seguir, reinstala.');
+        }
+        fingerprint = licenseLib.fingerprintFromRawId('fallback-id:' + fallbackId);
       }
       const platformLabel = process.platform === 'win32' ? 'Windows' : process.platform;
       const deviceLabel = (platformLabel + ' ' + os.release() + ' · ' + process.arch).slice(0, 120);
       return { fingerprint, deviceLabel };
-    })();
+    })().catch((e) => {
+      // Falha não fica cacheada: a próxima tentativa relê o PC.
+      licenseDevicePromise = null;
+      throw e;
+    });
   }
   return licenseDevicePromise;
 }

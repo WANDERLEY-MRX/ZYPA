@@ -3,6 +3,12 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.3 — Blindagem da licença, sem mudar seu uso
+
+- **1 chave = 1 PC, sem exceção escondida.** Se o app não conseguir identificar o computador, ele agora para e explica, em vez de usar um código igual para todo PC nessa situação — que deixaria a mesma chave ativar em outro computador.
+- **Leitura do PC mais fechada.** A identificação do Windows agora só usa o programa do próprio Windows pelo caminho fixo dele, nunca um programa de mesmo nome achado no caminho de busca do sistema.
+- Inclui tudo da 1.8.2 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.2 — Privacidade sem enrolação
 
 - **Nova tela de privacidade no app**, no rodapé e na tela de ativação: o que sai do seu PC (só a chave, um código embaralhado do PC e a versão do Windows), o que nunca sai (links, fila, histórico, arquivos), por quanto tempo fica guardado e como pedir pra apagar. Curta, direta e em preto e branco, como o resto do app.

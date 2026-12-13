@@ -85,3 +85,15 @@ test('nextVersion: bump manual vence; senão maior tag + patch', () => {
   assert.equal(nextVersion('2.0.0', ['v1.9.9']), '2.0.0');
   assert.equal(nextVersion('1.6.0', []), '1.6.0');
 });
+
+test('licença: sem identidade do PC, falha fechado (nunca fingerprint constante)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  // Fingerprint igual em todo PC quebraria o 1 chave = 1 PC.
+  assert.doesNotMatch(main, /sem-identidade/);
+  assert.match(main, /LICENSE_DEVICE/);
+  // reg.exe só pelo caminho absoluto do System32, nunca pelo PATH.
+  assert.doesNotMatch(main, /execFile\([^)]*'reg\.exe'/);
+  assert.match(main, /System32\\\\reg\.exe/);
+});
