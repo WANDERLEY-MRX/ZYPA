@@ -249,7 +249,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .queue-item.queue-exit{opacity:0; transform:translateX(12px) scale(.99)}
 /* Chip: cor transiciona (sem piscar na troca de estado); o texto diz o
    estado, a cor só confirma. Nenhuma cor nova — tokens AA já validados. */
-.qchip{font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; border:1px solid var(--line-strong); color:var(--muted); padding:4px 10px; border-radius:99px; white-space:nowrap; flex-shrink:0; font-variant-numeric:tabular-nums; transition:background-color 200ms ease,color 200ms ease,border-color 200ms ease}
+.qchip{font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; border:1px solid var(--line-strong); color:var(--muted); padding:4px 10px; border-radius:99px; white-space:nowrap; flex-shrink:0; font-variant-numeric:tabular-nums; transition:background-color 200ms ease,color 200ms ease,border-color 200ms ease}
 .qchip.working,.qchip.analyzing,.qchip.retrying{color:var(--bg); background:var(--txt); border-color:var(--txt)}
 .qchip.done{color:var(--bg); background:var(--txt); border-color:var(--txt)}
 .qchip.error{color:var(--error-txt); border-color:var(--error-line); border-width:2px; font-weight:900}
@@ -283,7 +283,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px}
 .grid2 .field.full{grid-column:1 / -1}
 .quals button{display:flex; flex-direction:column; align-items:center; gap:2px; min-width:86px}
-.quals button em{font-style:normal; font-size:10px; font-weight:600}
+.quals button em{font-style:normal; font-size:11px; font-weight:600}
 .qsz{font-size:11px; font-weight:600; font-family:'JetBrains Mono',monospace}
 .estimate{
   display:flex; align-items:center; gap:10px; flex-wrap:wrap;

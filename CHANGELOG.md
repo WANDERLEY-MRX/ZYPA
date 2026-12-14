@@ -3,6 +3,12 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.6 — Leitura mais fácil nos detalhes
+
+- **Selos e qualidades com letra um pouco maior.** Os textos pequenos de qualidade e dos selos da fila subiram de tamanho pra ler sem apertar os olhos, nos dois temas.
+- **Sem imagem quebrada na prévia.** A capa só aparece quando existe de verdade.
+- Inclui tudo da 1.8.5 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.5 — Ativação que não mente sobre a internet
 
 - **Acabou o "sem internet" falso.** Antes, qualquer demora do servidor virava esse aviso, mesmo com a internet perfeita. Agora o app diz a causa de verdade: servidor lento, conexão caída, sem internet mesmo — cada um com o que fazer.
