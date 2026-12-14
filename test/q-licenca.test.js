@@ -144,6 +144,7 @@ function makeManager(t, panel, opts = {}) {
       deviceLabel: 'Windows 10.0.26100 · x64'
     }),
     serverUrl: 'https://painel.teste',
+    sleepImpl: async () => {},
     pinnedPublicKeyPem: opts.pinnedPublicKeyPem || '',
     now: () => clock.nowMs,
     monotonic: () => clock.monoMs,
@@ -317,11 +318,12 @@ test('q: erros claros — inválida, outro PC, bloqueada, vencida, sem internet,
   const otherPc = makeManager(t, panel, { guid: GUID2 });
   await assert.rejects(() => otherPc.manager.activate(KEY1),
     (e) => e.code === 'LICENSE_OTHER_PC' && /outro PC/.test(e.message));
-  // sem internet
+  // sem internet (DNS não resolve): causa nomeada, não genérica
   panel.offline = true;
   const semNet = makeManager(t, panel, { guid: GUID2 });
   await assert.rejects(() => semNet.manager.activate(KEY1),
-    (e) => e.code === 'LICENSE_OFFLINE' && /Sem internet/.test(e.message));
+    (e) => e.code === 'LICENSE_OFFLINE' && /Não achei o servidor/.test(e.message) &&
+      /Diagnóstico: dns · 3 tentativas/.test(e.details || ''));
   // placeholder: nem tenta rede
   const naoConfig = ctx.build({ serverUrl: null });
   await assert.rejects(() => naoConfig.activate(KEY1),
@@ -603,4 +605,101 @@ test('q: ativar durante validação roda na fila com a própria chave', async (t
   assert.equal(val.active, true);
   assert.equal(act.active, true);
   assert.equal(act.plan, 'ano', 'ativação não foi coalescida com a validação');
+});
+
+// ---------- falha de rede: causa real + retry (bug "sem internet" falso) ----------
+test('q: classifyNetworkError separa timeout, DNS, offline, TLS e conexão caída', () => {
+  const c = lic.classifyNetworkError;
+  assert.equal(c(Object.assign(new Error('timeout'), { code: 'ZYPA_TIMEOUT' })).kind, 'timeout');
+  assert.equal(c(new Error('net::ERR_CONNECTION_TIMED_OUT')).kind, 'timeout');
+  assert.equal(c(new Error('net::ERR_NAME_NOT_RESOLVED')).kind, 'dns');
+  assert.equal(c(new Error('ENOTFOUND')).kind, 'dns');
+  assert.equal(c(new Error('net::ERR_INTERNET_DISCONNECTED')).kind, 'offline');
+  assert.equal(c(new Error('net::ERR_CERT_DATE_INVALID')).kind, 'tls');
+  assert.equal(c(new Error('net::ERR_CONNECTION_RESET')).kind, 'conexao');
+  assert.equal(c(Object.assign(new Error('x'), { code: 'ZYPA_RESPONSE_TOO_LARGE' })).kind,
+    'resposta-invalida');
+  // timeout nunca se chama "sem internet"
+  assert.ok(!/Sem internet/.test(c(new Error('net::ERR_TIMED_OUT')).message));
+  assert.equal(c(new Error('net::ERR_CERT_AUTHORITY_INVALID')).retryable, false);
+});
+
+test('q: ativar tenta de novo em timeout e ativa quando o painel acorda', async (t) => {
+  const panel = makePanel();
+  panel.addLicense(KEY1);
+  let calls = 0;
+  const { build } = makeManager(t, panel);
+  const manager = build({
+    fetchImpl: async (url, opts) => {
+      if (url.includes('/api/ativar') && ++calls <= 2) {
+        const e = new Error('timeout'); e.code = 'ZYPA_TIMEOUT'; throw e;
+      }
+      return panel.fetchImpl(url, opts);
+    }
+  });
+  const st = await manager.activate(KEY1);
+  assert.equal(st.active, true);
+  assert.equal(calls, 3, 'duas falhas + sucesso na terceira');
+});
+
+test('q: timeout persistente vira erro de servidor lento, com diagnóstico sem chave', async (t) => {
+  const panel = makePanel();
+  panel.addLicense(KEY1);
+  const { build } = makeManager(t, panel);
+  const manager = build({
+    fetchImpl: async () => {
+      const e = new Error('net::ERR_CONNECTION_TIMED_OUT'); throw e;
+    }
+  });
+  await assert.rejects(() => manager.activate(KEY1), (e) =>
+    e.code === 'LICENSE_NETWORK' &&
+    /demorou demais/.test(e.message) &&
+    !/Sem internet/.test(e.message) &&
+    /Diagnóstico: timeout · 3 tentativas · painel\.teste/.test(e.details || '') &&
+    !(e.details || '').includes('ABCDE'));
+});
+
+test('q: 503 passageiro repete; recusa 403 não repete', async (t) => {
+  const panel = makePanel();
+  panel.addLicense(KEY1);
+  let calls503 = 0;
+  const ctx = makeManager(t, panel);
+  const acorda = ctx.build({
+    fetchImpl: async (url, opts) => {
+      if (url.includes('/api/ativar') && ++calls503 === 1) {
+        return { status: 503, data: null };
+      }
+      return panel.fetchImpl(url, opts);
+    }
+  });
+  assert.equal((await acorda.activate(KEY1)).active, true);
+  assert.equal(calls503, 2);
+
+  let calls403 = 0;
+  const recusa = ctx.build({
+    fetchImpl: async (url, opts) => {
+      if (url.includes('/api/ativar')) calls403++;
+      return panel.fetchImpl(url, opts);
+    }
+  });
+  await assert.rejects(() => recusa.activate('ZYPA-00000-00000-00000-00000'),
+    (e) => e.code === 'LICENSE_INVALID_KEY');
+  assert.equal(calls403, 1, 'chave inválida não gasta tentativa');
+});
+
+test('q: renovar com chave nova depois de vencida volta a ativar', async (t) => {
+  const panel = makePanel();
+  const rec = panel.addLicense(KEY1, { days: 7 });
+  const ctx = makeManager(t, panel);
+  await ctx.manager.activate(KEY1);
+  rec.expiresAt = new Date(T0 - DAY).toISOString();
+  ctx.clock.nowMs = T0 + 8 * DAY; panel.nowMs = T0 + 8 * DAY;
+  const vencida = await ctx.build().checkOnBoot();
+  assert.equal(vencida.active, false);
+  assert.equal(vencida.code, 'LICENSE_EXPIRED');
+  const KEY2 = 'ZYPA-12345-6789A-BCDEF-GHJKM';
+  panel.addLicense(KEY2, { plan: 'vitalicio', days: null });
+  const renovada = await ctx.build().activate(KEY2);
+  assert.equal(renovada.active, true);
+  assert.equal(renovada.plan, 'vitalicio');
 });

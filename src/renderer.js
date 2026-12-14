@@ -567,10 +567,14 @@ function updateLicenseFooter(st) {
   el.textContent = st && st.active ? licenseSummary(st)
     : (st && st.configured === false ? 'ativação em breve' : 'sem licença ativa');
 }
-function showLicenseMsg(msg) {
+let licenseDiagnostic = '';
+function showLicenseMsg(msg, details) {
   const el = $('licenseMsg');
-  el.textContent = msg || '';
+  licenseDiagnostic = details ? ((msg || '') + '\n' + details) : '';
+  el.textContent = msg ? (msg + (details ? '\n' + details : '')) : '';
   el.classList.toggle('hidden', !msg);
+  const btn = $('btnLicenseDiag');
+  if (btn) btn.classList.toggle('hidden', !licenseDiagnostic);
 }
 function showLicenseGate(st, opts = {}) {
   state.license = st || state.license;
@@ -679,10 +683,20 @@ $('btnLicenseActivate').onclick = async () => {
     toast('ZYPA ativado ✓' + (st && st.planLabel ? ' Plano ' + st.planLabel : ''));
     await afterLicenseActive(st);
   } catch (e) {
-    showLicenseMsg((e && e.message) || 'Não deu pra ativar. Tenta de novo.');
+    showLicenseMsg((e && e.message) || 'Não deu pra ativar. Tenta de novo.',
+      e && typeof e.details === 'string' ? e.details : '');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Ativar neste PC';
+  }
+};
+$('btnLicenseDiag').onclick = async () => {
+  if (!licenseDiagnostic) return;
+  try {
+    await window.zypa.writeClipboard(licenseDiagnostic);
+    toast('Diagnóstico copiado ✓');
+  } catch {
+    toast('Não consegui copiar.');
   }
 };
 $('btnLicenseRetry').onclick = async () => {

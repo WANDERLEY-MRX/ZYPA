@@ -526,6 +526,7 @@ html.theme-fade input, html.theme-fade .queue-item{
   border-radius:12px; padding:11px 14px;
 }
 .license-msg{
+  white-space:pre-line;
   font-size:13px; line-height:1.55; color:var(--error-txt);
   background:var(--error-bg); border:1px solid var(--error-line); border-left:5px solid var(--error-line);
   border-radius:12px; padding:11px 14px;

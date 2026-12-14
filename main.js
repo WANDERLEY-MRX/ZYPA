@@ -311,7 +311,9 @@ function licenseFetch(url, { method = 'GET', body = null, timeoutMs = 10000 } = 
     }
     const timer = setTimeout(() => {
       try { req.abort(); } catch {}
-      done(reject, new Error('timeout'));
+      const e = new Error('timeout');
+      e.code = 'ZYPA_TIMEOUT';
+      done(reject, e);
     }, timeoutMs);
     req.setHeader('Accept', 'application/json');
     req.setHeader('User-Agent', 'ZYPA/' + (ownVersion || '1') + ' (licenca)');
@@ -328,7 +330,9 @@ function licenseFetch(url, { method = 'GET', body = null, timeoutMs = 10000 } = 
         size += chunk.length;
         if (size > 64 * 1024) {
           try { req.abort(); } catch {}
-          done(reject, new Error('resposta grande demais'));
+          const e = new Error('resposta grande demais');
+          e.code = 'ZYPA_RESPONSE_TOO_LARGE';
+          done(reject, e);
           return;
         }
         chunks.push(chunk);
@@ -341,7 +345,11 @@ function licenseFetch(url, { method = 'GET', body = null, timeoutMs = 10000 } = 
       res.on('error', (e) => done(reject, e));
     });
     req.on('error', (e) => done(reject, e));
-    req.on('abort', () => done(reject, new Error('abortado')));
+    req.on('abort', () => {
+      const e = new Error('abortado');
+      e.code = 'ZYPA_ABORTED';
+      done(reject, e);
+    });
     if (payload != null) req.write(payload);
     req.end();
   });

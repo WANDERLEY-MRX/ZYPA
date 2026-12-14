@@ -3,6 +3,13 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.5 — Ativação que não mente sobre a internet
+
+- **Acabou o "sem internet" falso.** Antes, qualquer demora do servidor virava esse aviso, mesmo com a internet perfeita. Agora o app diz a causa de verdade: servidor lento, conexão caída, sem internet mesmo — cada um com o que fazer.
+- **Ativar tenta de novo sozinho.** Se o servidor demorar pra acordar, o app repete a tentativa até 3 vezes antes de desistir. Chave errada continua recusada na hora, sem gastar tentativa.
+- **Diagnóstico copiável.** Se a ativação falhar, aparece o motivo técnico resumido e um botão pra copiar e mandar pra quem te vendeu. Sem a sua chave no meio, pode mandar tranquilo.
+- Inclui tudo da 1.8.4 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.4 — Atualizar sem licença, privacidade com aceite de verdade
 
 - **Botão Verificar atualização no início e na tela de licença.** Sem chave, com prazo acabado ou bloqueado, dá pra atualizar do mesmo jeito. A trava é só para baixar vídeo.
