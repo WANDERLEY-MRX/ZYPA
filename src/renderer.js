@@ -288,16 +288,60 @@ function closeLowQuality(keepLowest) {
   if (lowQualityResolve) { const r = lowQualityResolve; lowQualityResolve = null; r(keepLowest); }
 }
 // Privacidade (LGPD): abre do rodapé e da tela de ativação.
+// Aceite só depois de rolar até o fim (margem pequena, teclado vale:
+// a caixa de rolagem recebe foco e PageDown/End rolam). O aceite fica
+// registrado neste PC com a versão da política; mudou a versão, pede
+// de novo. Isto nunca trava a atualização do app.
+const PRIVACY_ACCEPT_KEY = 'zypa-privacy-accepted-version';
+function privacyAcceptedVersion() {
+  try { return localStorage.getItem(PRIVACY_ACCEPT_KEY) || ''; } catch { return ''; }
+}
+function privacyNeedsAcceptance() {
+  const api = window.ZypaPrivacy;
+  return api ? api.needsAcceptance(privacyAcceptedVersion()) : false;
+}
+function syncPrivacyAccept() {
+  const box = $('privacyScroll');
+  const btn = $('btnPrivacyClose');
+  const api = window.ZypaPrivacy;
+  const done = api ? api.isScrolledToBottom(box) : true;
+  btn.disabled = !done;
+  btn.textContent = done ? 'Li e aceito' : 'Role até o fim';
+  $('privacyHint').textContent = done
+    ? 'Pronto. Toca em Li e aceito.'
+    : 'Role até o fim para aceitar.';
+  const fill = $('privacyProgressFill');
+  if (fill && api) fill.style.transform = 'scaleX(' + api.scrollProgress(box) + ')';
+  return done;
+}
 function openPrivacy() {
   const dlg = $('privacyDialog');
   if (dlg && typeof dlg.showModal === 'function' && !dlg.open) {
     dlg.showModal();
-    $('btnPrivacyClose').focus();
+    const box = $('privacyScroll');
+    // Quem já aceitou esta versão pode reler e fechar sem rolar tudo:
+    // o aceite já está registrado. Quem não aceitou, rola até o fim.
+    if (!privacyNeedsAcceptance()) box.scrollTop = box.scrollHeight;
+    else box.scrollTop = 0;
+    syncPrivacyAccept();
+    box.focus();
   }
 }
+$('privacyScroll').addEventListener('scroll', syncPrivacyAccept, { passive: true });
 $('btnPrivacy').onclick = openPrivacy;
 $('btnPrivacyLicense').onclick = openPrivacy;
-$('btnPrivacyClose').onclick = () => $('privacyDialog').close();
+$('btnPrivacyClose').onclick = () => {
+  if (!syncPrivacyAccept()) return;
+  try {
+    localStorage.setItem(PRIVACY_ACCEPT_KEY,
+      window.ZypaPrivacy ? window.ZypaPrivacy.PRIVACY_VERSION : '');
+  } catch {}
+  $('privacyDialog').close();
+};
+// Esc não pula o aceite pendente; com aceite registrado, fecha normal.
+$('privacyDialog').addEventListener('cancel', (e) => {
+  if (privacyNeedsAcceptance()) e.preventDefault();
+});
 
 $('btnLowQualityKeep').onclick = () => closeLowQuality(true);
 $('btnLowQualityBetter').onclick = () => closeLowQuality(false);
@@ -531,7 +575,18 @@ function showLicenseMsg(msg) {
 function showLicenseGate(st, opts = {}) {
   state.license = st || state.license;
   const cur = state.license;
-  $('licenseTitle').textContent = cur && cur.active ? 'Sua licença' : 'Ative seu ZYPA';
+  const expired = !!(cur && !cur.active && (cur.state === 'expired' || cur.code === 'LICENSE_EXPIRED'));
+  const blocked = !!(cur && !cur.active && (cur.state === 'denied' || cur.code === 'LICENSE_BLOCKED'));
+  $('licenseGate').dataset.state = cur && cur.active ? 'active' : expired ? 'expired' : blocked ? 'blocked' : 'activate';
+  $('licenseTitle').textContent = cur && cur.active ? 'Sua licença'
+    : expired ? 'Seu prazo acabou'
+    : blocked ? 'Licença bloqueada'
+    : 'Ative seu ZYPA';
+  $('licenseSub').innerHTML = expired
+    ? 'Renova e cola a chave nova aqui. Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong> — no WhatsApp ou na DM <strong>@wanderley.hq</strong>.'
+    : blocked
+      ? 'Fala com quem te vendeu o ZYPA, no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Atualizar o app continua liberado.'
+      : 'Cole a chave da compra. Ela vale para <strong>este PC</strong> — e sem internet por até 3 dias.';
   const current = $('licenseCurrent');
   if (cur && cur.active) {
     current.textContent = '✓ ' + licenseSummary(cur) +
@@ -1840,6 +1895,15 @@ async function runBatchInner() {
     if (pausedByCircuit) bits.push('lote pausado');
     toast('Fila: ' + bits.join(' · '));
   }
+  if (errCount > 0 && !pausedByCircuit) {
+    // Resumo honesto do lote parcial: o que baixou, o que falhou e onde
+    // tentar de novo. Um item falhar não apaga os que deram certo.
+    const total = doneCount + errCount + cancelCount;
+    showError(
+      `${doneCount} de ${total} baixaram. ${errCount} falhou(aram) e ficou(aram) na fila com o motivo — ` +
+      'confere o item e toca em tentar de novo. Pode ser vídeo removido, privado, limite do YouTube ou rede.');
+    $('dlError').classList.remove('hidden');
+  }
   if (doneCount > 0 && errCount === 0 && !pausedByCircuit) {
     $('dlSuccess').textContent = '';
     const ok = document.createElement('span');
@@ -2073,7 +2137,7 @@ if (window.zypa && window.zypa.onUpdateProgress) {
     $('btnUpdateAction').textContent = `Baixando ${Math.floor(pct)}%`;
   });
 }
-$('btnCheckUpdate').onclick = async () => {
+async function checkUpdateNow() {
   toast('Procurando atualização…');
   try {
     const r = await window.zypa.checkForUpdates();
@@ -2089,7 +2153,11 @@ $('btnCheckUpdate').onclick = async () => {
   } catch {
     toast('Não deu pra verificar agora.');
   }
-};
+}
+$('btnCheckUpdate').onclick = checkUpdateNow;
+document.querySelectorAll('[data-check-update]').forEach((b) => {
+  b.onclick = checkUpdateNow;
+});
 
 // ---------- INIT ----------
 async function loadSettings() {
@@ -2139,6 +2207,7 @@ async function loadSettings() {
   } catch {}
   state.license = lic;
   updateLicenseFooter(lic);
+  if (privacyNeedsAcceptance()) openPrivacy();
   if (lic && lic.active) {
     await boot();
   } else {

@@ -96,7 +96,7 @@ async function preparePack(destDir) {
   for (const name of fs.readdirSync(path.join(ROOT, 'lib')).filter((n) => n.endsWith('.js')).sort()) {
     await putJs(path.join('lib', name));
   }
-  for (const name of ['renderer.js', 'batch-links.js', 'theme-transition.js']) {
+  for (const name of ['renderer.js', 'batch-links.js', 'theme-transition.js', 'privacy-scroll.js']) {
     await putJs(path.join('src', name));
   }
   putCopy(path.join('src', 'index.html'), stripHtmlComments);

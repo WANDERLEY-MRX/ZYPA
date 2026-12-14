@@ -427,6 +427,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px so
 #privacyDialog ul{margin:0 0 8px; padding-left:18px}
 #privacyDialog li{margin:4px 0}
 #privacyDialog strong{color:var(--txt)}
+.privacy-scroll{max-height:52vh; overflow:auto; padding-right:6px; outline-offset:4px}
+.privacy-hint{margin:12px 0 6px; font-size:13px; font-weight:600; color:var(--txt)}
+.privacy-progress{margin:0 0 4px}
+.privacy-progress i{transform:scaleX(0); transform-origin:left}
+#btnPrivacyClose:disabled{opacity:.45; cursor:not-allowed}
+.top-update{white-space:nowrap}
+.license-update{width:100%}
+.license-update-note{margin:0; text-align:center}
+#licenseGate[data-state="expired"] .license-box,#licenseGate[data-state="blocked"] .license-box{border-top:5px solid var(--txt)}
+.update-bar{z-index:80}
 
 /* Cartão do item da fila: nome real em destaque, progresso legível.
    Só transform/opacity/border-color; tokens AA dos dois temas. */

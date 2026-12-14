@@ -52,6 +52,8 @@
       <button type="button" class="btn ghost hidden" id="btnLicenseBack">Voltar</button>
     </div>
     <p class="muted small license-foot">Sem chave? Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong>. Chama no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Trocou de PC? Chama lá também. <button type="button" class="linklike" id="btnPrivacyLicense">Privacidade</button></p>
+    <button type="button" class="btn ghost license-update" data-check-update>Verificar atualização</button>
+    <p class="muted small license-update-note">Atualizar não precisa de licença.</p>
   </div>
 </div>
 
@@ -65,6 +67,7 @@
     </div>
   </div>
   <div class="top-actions">
+    <button type="button" class="btn ghost top-update" data-check-update>Verificar atualização</button>
     <div class="theme-switch" role="group" aria-label="Tema">
       <button type="button" data-t="light" title="Modo claro" aria-pressed="false">◐ Claro</button>
       <button type="button" data-t="dark" class="active" title="Modo escuro" aria-pressed="true">◑ Escuro</button>
@@ -270,28 +273,36 @@
 
 <dialog id="privacyDialog" aria-labelledby="privacyTitle">
   <h3 id="privacyTitle">Privacidade, sem enrolação</h3>
-  <p>Quem responde pelos dados é o Wanderley, no <strong>@wanderley.hq</strong>.</p>
+  <div id="privacyScroll" class="privacy-scroll" tabindex="0" role="region" aria-label="Texto da política de privacidade. Role até o fim para aceitar.">
+  <p>Quem responde pelos dados é o Wanderley, no <strong>@wanderley.hq</strong>. Esta política vale para o app ZYPA e para o painel de licenças.</p>
   <h4>O que sai do seu PC</h4>
   <p>Só na ativação e na validação da licença:</p>
   <ul>
-    <li>Sua chave, pra conferir o plano.</li>
-    <li>Um código deste PC: é um hash (um resumo embaralhado) do identificador do Windows. O identificador de verdade nunca sai daqui.</li>
+    <li>Sua chave, pra conferir o plano. Ela não fica guardada no servidor: lá mora só um resumo embaralhado dela.</li>
+    <li>Um código deste PC: é um hash (um resumo embaralhado) do identificador do Windows. O identificador de verdade nunca sai daqui. Se ele não puder ser lido, o app cria um código aleatório neste PC e usa o resumo dele.</li>
     <li>A versão do Windows e a arquitetura (x64), pra você reconhecer o PC ativado.</li>
     <li>Seu IP chega no servidor como em qualquer site. Lá, ele fica guardado só como hash, pra travar abuso.</li>
   </ul>
+  <h4>O que fica guardado no servidor</h4>
+  <p>Do cliente, o que a venda precisa: nome, WhatsApp, e-mail se informado, plano, valor e vencimento. Do PC ativado: o código embaralhado, a versão do Windows, quando ativou e quando foi visto por último. Registro de evento (ativação, bloqueio, tentativa negada) guarda o hash do IP e apaga sozinho depois de 180 dias.</p>
   <h4>Pra quê</h4>
-  <p>Ativar 1 chave em 1 PC, renovar sua sessão e bloquear chave vazada. Na LGPD, isso é cumprir o contrato com você (art. 7º, V) e cuidar da segurança (art. 7º, IX).</p>
+  <p>Ativar 1 chave em 1 PC, renovar sua sessão, bloquear chave vazada e saber o que foi vendido. Na LGPD, isso é cumprir o contrato com você (art. 7º, V) e cuidar da segurança (art. 7º, IX).</p>
   <h4>O que nunca sai</h4>
-  <p>Links, títulos, fila, histórico de downloads, arquivos, seu nome e seu e-mail. Sem conta, sem rastreamento, sem anúncio. Pra baixar, o app fala com o YouTube; pra atualizar, com o GitHub — como qualquer programa.</p>
+  <p>Links, títulos, fila, histórico de downloads e arquivos. Sem conta, sem rastreamento, sem anúncio. Pra baixar, o app fala com o YouTube; pra atualizar, com o GitHub — como qualquer programa. Atualizar não precisa de licença e não manda sua chave.</p>
   <h4>O que fica no seu PC</h4>
-  <p>Tema, pasta, fila e a sessão da licença, criptografada pelo Windows. Sua chave não fica guardada. O log local não guarda chave, caminho nem link inteiro.</p>
+  <p>Tema, pasta escolhida, fila e a sessão da licença, criptografada pelo Windows. Sua chave não fica guardada: depois de ativar, o app não pede de novo, a não ser que a licença vença, seja bloqueada ou você troque de PC. O log local não guarda chave, caminho nem link inteiro. O aceite desta política fica guardado neste PC, com a versão dela.</p>
+  <h4>Quando um download falha</h4>
+  <p>Pode acontecer: vídeo removido, privado, limite do YouTube, rede caindo ou disco cheio. Num lote, um item que falha não derruba os outros: ele fica na fila com o motivo, e você pode tentar de novo. Nada aqui promete que todo download vai dar certo.</p>
   <h4>Quanto tempo</h4>
-  <p>No servidor, enquanto sua licença existir. No PC, até você apagar os dados do app — desinstalar não apaga, pra sua fila não sumir.</p>
+  <p>No servidor, enquanto sua licença existir. Evento com hash de IP: 180 dias. Excluir a licença apaga também os eventos dela. No PC, até você apagar os dados do app — desinstalar não apaga, pra sua fila não sumir.</p>
   <h4>Seus direitos</h4>
   <p>Você pode saber o que está guardado, corrigir, pedir pra apagar e reclamar na ANPD. Chama na DM do <strong>@wanderley.hq</strong> ou no WhatsApp que a gente resolve.</p>
-  <p class="muted small">Atualizado em 13/12/2026. Se algo importante mudar, aviso aqui no app.</p>
+  <p class="muted small">Versão de 13/12/2026. Se algo importante mudar, o app pede o aceite de novo.</p>
+  </div>
+  <p class="privacy-hint" id="privacyHint" aria-live="polite">Role até o fim para aceitar.</p>
+  <div class="bar privacy-progress" aria-hidden="true"><i id="privacyProgressFill"></i></div>
   <div class="dialog-btns">
-    <button type="button" class="btn primary" id="btnPrivacyClose">Entendi</button>
+    <button type="button" class="btn primary" id="btnPrivacyClose" disabled>Li e aceito</button>
   </div>
 </dialog>
 
@@ -300,6 +311,7 @@
 <div id="themeRing" aria-hidden="true"></div>
 
 <script src="batch-links.js"></script>
+<script src="privacy-scroll.js"></script>
 <script src="theme-transition.js"></script>
 <script src="renderer.js"></script>
 </body>

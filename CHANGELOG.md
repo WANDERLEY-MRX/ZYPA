@@ -3,6 +3,15 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.4 — Atualizar sem licença, privacidade com aceite de verdade
+
+- **Botão Verificar atualização no início e na tela de licença.** Sem chave, com prazo acabado ou bloqueado, dá pra atualizar do mesmo jeito. A trava é só para baixar vídeo.
+- **Licença colocada, não pede de novo.** Ela fica guardada e criptografada neste PC. Só volta a pedir se vencer, for bloqueada ou você trocar de PC.
+- **Prazo acabado com tela própria:** preços na cara, renovação pelo WhatsApp ou DM @wanderley.hq e o botão de atualização ali também.
+- **Privacidade completa, com aceite depois de ler.** O texto cobre app, painel, licença, atualização e falha de download. O botão de aceitar só libera no fim da rolagem, e o aceite fica registrado com a versão. Se a política mudar, ele pede de novo.
+- **Lote com falha não some com o resto.** Se de 7 vídeos 1 falhar, os outros baixam, o que falhou fica na fila com o motivo e dá pra tentar de novo. No fim, o resumo diz quantos baixaram e quantos falharam.
+- Inclui tudo da 1.8.3 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.3 — Blindagem da licença, sem mudar seu uso
 
 - **1 chave = 1 PC, sem exceção escondida.** Se o app não conseguir identificar o computador, ele agora para e explica, em vez de usar um código igual para todo PC nessa situação — que deixaria a mesma chave ativar em outro computador.
