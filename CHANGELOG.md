@@ -3,6 +3,13 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.7 — Ativação por dois caminhos e Colar que explica
+
+- **Ativar tenta por dois caminhos.** Se o caminho principal for barrado no seu PC — proxy, antivírus ou firewall costumam fazer isso — o ZYPA tenta pelo segundo caminho antes de desistir. A conexão continua segura e conferida nos dois.
+- **Erro com nome certo.** Se algo barrar mesmo assim, o aviso diz o que foi: proxy, antivírus/firewall, conexão caída. E o diagnóstico copiável agora traz o código do erro, pra resolver sem chute.
+- **Colar da tela de licença igual ao Colar principal.** Lê a mensagem inteira, tem caminho de reserva e, se não conseguir ler, mostra o motivo em vez de falhar calado. Ctrl+V continua funcionando.
+- Inclui tudo da 1.8.6 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.6 — Leitura mais fácil nos detalhes
 
 - **Selos e qualidades com letra um pouco maior.** Os textos pequenos de qualidade e dos selos da fila subiram de tamanho pra ler sem apertar os olhos, nos dois temas.

@@ -648,7 +648,11 @@ function formatLicenseField() {
 }
 $('licenseKey').addEventListener('input', formatLicenseField);
 $('licenseKey').addEventListener('paste', (ev) => {
-  const text = ev.clipboardData && ev.clipboardData.getData('text');
+  let text = ev.clipboardData && ev.clipboardData.getData('text');
+  if (!text && ev.clipboardData) {
+    const html = ev.clipboardData.getData('text/html') || '';
+    text = html.replace(/<[^>]*>/g, ' ');
+  }
   if (typeof text === 'string' && text) {
     ev.preventDefault();
     $('licenseKey').value = extractKeyText(text);
@@ -659,17 +663,47 @@ $('licenseKey').addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter') { ev.preventDefault(); $('btnLicenseActivate').click(); }
 });
 $('btnLicensePaste').onclick = async () => {
+  // Mesmo caminho do Colar principal: leitura multi-formato do main,
+  // reserva navigator.clipboard e diagnóstico visível quando não lê —
+  // nunca "nada copiado" mentindo nem falha silenciosa.
+  let clip = null;
+  let fallback = 'não usado';
   try {
-    const r = await window.zypa.readClipboard();
-    const text = r && typeof r.text === 'string' ? r.text : '';
-    if (!text.trim()) { showLicenseMsg('Nada copiado ainda. Copia a chave e toca em Colar.'); return; }
-    $('licenseKey').value = extractKeyText(text);
-    formatLicenseField();
-    showLicenseMsg('');
+    clip = await window.zypa.readClipboard();
+  } catch (e) {
+    showLicenseMsg('Não consegui ler o que você copiou. Cola com Ctrl+V no campo.',
+      'Diagnóstico colar: erro-de-leitura · ' + ((e && e.code) || 'IPC'));
     $('licenseKey').focus();
-  } catch {
-    showLicenseMsg('Não consegui ler. Cola com Ctrl+V no campo.');
+    return;
   }
+  let text = clip && typeof clip.text === 'string' ? clip.text : '';
+  if (!text.trim() && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+    try {
+      text = await navigator.clipboard.readText();
+      fallback = text && text.trim() ? 'leu texto' : 'voltou vazio';
+    } catch (e) {
+      fallback = 'negado (' + ((e && e.name) || 'Error') + ')';
+    }
+  } else if (!text.trim()) {
+    fallback = 'indisponível';
+  }
+  if (!text || !text.trim()) {
+    const formats = clip && Array.isArray(clip.formats) && clip.formats.length
+      ? clip.formats.join(',') : '-';
+    const reason = (clip && clip.reason) || 'vazio';
+    if (reason === 'empty' && fallback === 'voltou vazio') {
+      showLicenseMsg('Nada copiado ainda. Copia a chave e toca em Colar.');
+    } else {
+      showLicenseMsg('Não consegui aproveitar a cópia. Cola com Ctrl+V no campo.',
+        'Diagnóstico colar: ' + reason + ' · formatos ' + formats + ' · reserva ' + fallback);
+    }
+    $('licenseKey').focus();
+    return;
+  }
+  $('licenseKey').value = extractKeyText(text);
+  formatLicenseField();
+  showLicenseMsg('');
+  $('licenseKey').focus();
 };
 $('btnLicenseActivate').onclick = async () => {
   const btn = $('btnLicenseActivate');

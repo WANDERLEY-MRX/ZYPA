@@ -58,6 +58,7 @@ const os = require('os');
 const { execFile } = require('child_process');
 const licenseLib = require('./lib/license');
 const licenseConfig = require('./lib/license-config');
+const { createLicenseFetch } = require('./lib/license-net');
 
 // ---------- protocolo próprio (sem privilégios extras de file://) ----------
 const APP_SCHEME = 'zypa';
@@ -296,63 +297,14 @@ function getLicenseDevice() {
   return licenseDevicePromise;
 }
 
-// Rede da licença via net.request (proxy/certificados do sistema).
-// Redirect não é seguido: a URL configurada é a final; 3xx vira erro
-// claro do servidor. Corpo de resposta com teto; nada de chave/token em log.
-function licenseFetch(url, { method = 'GET', body = null, timeoutMs = 10000 } = {}) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const done = (fn, v) => { if (!settled) { settled = true; clearTimeout(timer); fn(v); } };
-    let req;
-    try {
-      req = net.request({ method, url, redirect: 'manual' });
-    } catch (e) {
-      return reject(e);
-    }
-    const timer = setTimeout(() => {
-      try { req.abort(); } catch {}
-      const e = new Error('timeout');
-      e.code = 'ZYPA_TIMEOUT';
-      done(reject, e);
-    }, timeoutMs);
-    req.setHeader('Accept', 'application/json');
-    req.setHeader('User-Agent', 'ZYPA/' + (ownVersion || '1') + ' (licenca)');
-    let payload = null;
-    if (body != null) {
-      payload = JSON.stringify(body);
-      req.setHeader('Content-Type', 'application/json');
-      req.setHeader('Content-Length', Buffer.byteLength(payload));
-    }
-    req.on('response', (res) => {
-      const chunks = [];
-      let size = 0;
-      res.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > 64 * 1024) {
-          try { req.abort(); } catch {}
-          const e = new Error('resposta grande demais');
-          e.code = 'ZYPA_RESPONSE_TOO_LARGE';
-          done(reject, e);
-          return;
-        }
-        chunks.push(chunk);
-      });
-      res.on('end', () => {
-        let data = null;
-        try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
-        done(resolve, { status: res.statusCode || 0, data });
-      });
-      res.on('error', (e) => done(reject, e));
-    });
-    req.on('error', (e) => done(reject, e));
-    req.on('abort', () => {
-      const e = new Error('abortado');
-      e.code = 'ZYPA_ABORTED';
-      done(reject, e);
-    });
-    if (payload != null) req.write(payload);
-    req.end();
-  });
+// Rede da licença em duas pilhas (Electron net.request, que respeita
+// proxy/certificados do sistema, com reserva https do Node quando a
+// primeira é quebrada por proxy/antivírus no PC). Ver lib/license-net.js.
+function licenseFetch(url, opts) {
+  return createLicenseFetch({
+    netRequest: (o) => net.request(o),
+    userAgent: 'ZYPA/' + (ownVersion || '1') + ' (licenca)'
+  })(url, opts);
 }
 
 function getLicenseManager() {
