@@ -105,6 +105,9 @@ test('w: verify-build tem allowlist exata do asar', () => {
   const js = read('scripts/verify-build.js');
   assert.match(js, /Allowlist exata/);
   assert.match(js, /asar sem arquivo extra/);
+  // Regressão release #43: entradas de diretório do asar (/assets, /lib,
+  // /src, /src/fonts, sem barra final) não são arquivo extra.
+  assert.match(js, /dirs\.has\(e\)/);
   const pack = read('scripts/prepare-pack.js');
   assert.match(pack, /woff2\|txt/);
   assert.match(pack, /ico\|svg\|png\|webp/);

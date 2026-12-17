@@ -100,7 +100,10 @@ async function main() {
     for (const name of fs.readdirSync(path.join(ROOT, 'assets'))) {
       if (/\.(ico|svg|png|webp)$/i.test(name)) expected.add('/assets/' + name);
     }
-    const extras = entries.filter((e) => !e.endsWith('/') && !expected.has(e));
+    // Entradas de diretório do asar vêm sem barra final (/assets, /lib...):
+    // diretório que só contém arquivos esperados não é arquivo extra.
+    const dirs = new Set([...expected].map((e) => e.slice(0, e.lastIndexOf('/'))).filter(Boolean));
+    const extras = entries.filter((e) => !e.endsWith('/') && !expected.has(e) && !dirs.has(e));
     check(extras.length === 0,
       'asar sem arquivo extra' + (extras.length ? ': ' + extras.join(', ') : ''));
     check(!has(/^\/node_modules\//), 'sem node_modules no asar');
