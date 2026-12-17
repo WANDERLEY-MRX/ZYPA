@@ -30,7 +30,7 @@
     "electron-builder": "26.18.0",
     "png-to-ico": "3.0.2",
     "sharp": "0.35.6",
-    "terser": "5.44.1"
+    "terser": "5.51.4"
   },
   "build": {
     "appId": "com.zypa.app",
