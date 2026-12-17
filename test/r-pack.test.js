@@ -50,7 +50,8 @@ test('r: staging minificado parseia, sem comentário/source map e menor que a fo
 
 test('r: build empacota o staging e fuses de integridade seguem fechados', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.deepStrictEqual(pkg.build.files, [{ from: '.pack', to: '.', filter: ['**/*'] }]);
+  assert.deepStrictEqual(pkg.build.files,
+    [{ from: '.pack', to: '.', filter: ['**/*', '!**/.zypa-pack-staging'] }]);
   assert.match(pkg.scripts.prebuild, /prepare-pack\.js/);
   assert.strictEqual(pkg.build.asar, true);
   const fuses = pkg.build.electronFuses;

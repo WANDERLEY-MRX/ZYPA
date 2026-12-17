@@ -140,15 +140,21 @@ function syncPressed(selector, attr, value) {
 }
 
 // ---------- TEMA ----------
-// Troca claro/escuro ANIMADA na tela inteira: revelação circular que nasce
-// no botão de tema e varre fundo, superfícies, textos e cartões juntos
-// (View Transitions: snapshot novo recortado por clip-path circle sobre o
-// antigo — cada região mostra um tema inteiro por vez, contraste AA dos
-// dois lados durante e depois). Anel de luz acompanha a borda da onda.
-// prefers-reduced-motion: troca instantânea, sem onda nem anel.
-// Sem View Transitions: crossfade de superfícies (classe theme-fade).
+// Troca claro/escuro ANIMADA: revelação circular (variante circle) que
+// nasce no centro do botão de tema e expande até cobrir a janela em
+// 400ms ease-in-out, via View Transitions — adaptada do
+// AnimatedThemeToggler do Magic UI (Nazam Kalsi). O snapshot do tema
+// novo entra recortado por clip-path circle() sobre o antigo: cada
+// região mostra um tema inteiro por vez, contraste AA dos dois lados
+// durante e depois, sem cor intermediária. Coordenadas em % da
+// viewport (px cai na posição errada em escala fracionária do Windows).
+// O escopo (data-zypa-theme-vt + variáveis) só existe durante a troca,
+// para não afetar nenhuma outra transição. Troca dupla durante a
+// animação fica pendente e entra ao terminar, sem perder o clique.
+// prefers-reduced-motion ou sem View Transitions: troca instantânea.
 // A preferência salva ANTES de animar: fechar no meio não perde a escolha.
-let themeAnimToken = 0;
+let themeTransitioning = false;
+let themePending = null;
 function setThemeDom(t, real) {
   document.documentElement.dataset.theme = real;
   document.querySelectorAll('.theme-switch button').forEach((b) => {
@@ -161,6 +167,7 @@ function applyTheme(t, originEl, initial) {
   localStorage.setItem('zypa-theme', t);
   let real = t;
   if (t === 'auto') real = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  if (themeTransitioning && !initial) { themePending = { t, originEl }; return; }
   const from = document.documentElement.dataset.theme;
   const mode = window.ZypaTheme.decideThemeAnimation({
     from, to: real, initial: !!initial,
@@ -172,42 +179,52 @@ function applyTheme(t, originEl, initial) {
   const rect = anchor ? anchor.getBoundingClientRect() : null;
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 80;
   const y = rect ? rect.top + rect.height / 2 : 40;
-  const token = ++themeAnimToken;
-  // Ícone do botão gira junto (complemento; o espetáculo é a tela toda).
-  if (originEl && originEl.animate) {
-    originEl.animate(
-      [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(360deg)' }],
-      { duration: window.ZypaTheme.DURATION_MS, easing: 'cubic-bezier(0.77,0,0.175,1)' });
-  }
-  if (mode === 'fade') {
-    document.documentElement.classList.add('theme-fade');
+  const root = document.documentElement;
+  const clipPath = window.ZypaTheme.clipPaths(x, y, window.innerWidth, window.innerHeight);
+  root.dataset.zypaThemeVt = 'active';
+  root.style.setProperty('--zypa-theme-vt-duration', window.ZypaTheme.DURATION_MS + 'ms');
+  // Fixa o círculo fechado via CSS para o tema novo nunca pintar sem
+  // recorte entre o snapshot e a animação começar.
+  root.style.setProperty('--zypa-theme-vt-clip-from', clipPath[0]);
+  themeTransitioning = true;
+  let anim = null;
+  const cleanup = () => {
+    themeTransitioning = false;
+    delete root.dataset.zypaThemeVt;
+    root.style.removeProperty('--zypa-theme-vt-duration');
+    root.style.removeProperty('--zypa-theme-vt-clip-from');
+    if (anim) { try { anim.cancel(); } catch { /* já terminou */ } anim = null; }
+    if (themePending) {
+      const pending = themePending;
+      themePending = null;
+      applyTheme(pending.t, pending.originEl);
+    }
+  };
+  let transition;
+  try {
+    transition = document.startViewTransition(() => setThemeDom(t, real));
+  } catch {
+    cleanup();
     setThemeDom(t, real);
-    setTimeout(() => {
-      if (token === themeAnimToken) document.documentElement.classList.remove('theme-fade');
-    }, 500);
     return;
   }
-  const r = window.ZypaTheme.revealRadius(x, y, window.innerWidth, window.innerHeight);
-  const root = document.documentElement;
-  root.style.setProperty('--theme-x', x + 'px');
-  root.style.setProperty('--theme-y', y + 'px');
-  root.style.setProperty('--theme-r', r + 'px');
-  root.classList.add('theme-animating');
-  // Anel de luz na borda da onda: só transform/opacity (composite-only).
-  const ring = $('themeRing');
-  if (ring && ring.animate) {
-    ring.style.left = x + 'px';
-    ring.style.top = y + 'px';
-    ring.style.setProperty('--ring-d', (r * 2) + 'px');
-    ring.animate([
-      { transform: 'translate(-50%,-50%) scale(.001)', opacity: 0.9 },
-      { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }
-    ], { duration: window.ZypaTheme.DURATION_MS, easing: 'cubic-bezier(0.77,0,0.175,1)' });
+  if (transition && transition.finished && typeof transition.finished.finally === 'function') {
+    transition.finished.finally(cleanup).catch(() => {});
+  } else {
+    cleanup();
   }
-  const transition = document.startViewTransition(() => setThemeDom(t, real));
-  const done = () => { if (token === themeAnimToken) root.classList.remove('theme-animating'); };
-  if (transition && transition.finished) transition.finished.then(done, done);
-  else done();
+  if (transition && transition.ready && typeof transition.ready.then === 'function') {
+    transition.ready.then(() => {
+      anim = root.animate(
+        { clipPath },
+        {
+          duration: window.ZypaTheme.DURATION_MS,
+          easing: 'ease-in-out',
+          fill: 'forwards',
+          pseudoElement: '::view-transition-new(root)'
+        });
+    }).catch(() => {});
+  }
 }
 document.querySelectorAll('.theme-switch button').forEach((b) => { b.onclick = () => applyTheme(b.dataset.t, b); });
 applyTheme(state.theme, null, true);

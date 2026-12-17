@@ -1,7 +1,12 @@
 # Segurança do ZYPA
 
 Este documento descreve o modelo de segurança do app e o que **não** está coberto.
-O ZYPA é um app local, sem backend, sem login e sem telemetria.
+O ZYPA é um app local sem telemetria. Desde a 1.8.0 ele ativa com chave
+de licença: o único backend é o painel de licenças (ativar/validar), que
+recebe a chave, um código embaralhado do PC e o rótulo do aparelho — nunca
+links, fila ou arquivos. A trava de licença é defendida no servidor
+(token Ed25519, 1 PC por chave, bloqueio online); o app local não guarda
+a chave, só a sessão assinada e criptografada pelo Windows.
 
 ## Limites de confiança
 
@@ -80,12 +85,13 @@ O ZYPA é um app local, sem backend, sem login e sem telemetria.
 ### Atualizações
 
 - Manifesto Ed25519; a chave pública está embutida no app.
-- Manifesto novo sempre traz `expiresAt` assinado (365 dias); o assinador
-  recusa assinar sem validade, vencido ou acima do teto de 400 dias.
-  Manifesto legado sem validade ainda é aceito pelo app (compatibilidade).
+- Manifesto sempre traz `expiresAt` assinado (300 dias); o assinador
+  recusa assinar sem validade, vencido ou acima do teto, e o app recusa
+  manifesto sem validade — não há caminho legado sem `expiresAt`.
 - Release: tag só publica se o commit for ancestral da main; o job que
   assina executa scripts da main, com o secret só nele; actions pinadas
-  por SHA; `npm audit --omit=dev` bloqueante no CI/release.
+  por SHA; `npm audit --omit=dev` e `npm audit --audit-level=high`
+  bloqueantes no CI e no job de testes do release.
 - SHA-256 e tamanho do instalador conferidos após o download.
 - Versão, URL, hash, assinatura e tamanho validados antes de qualquer download.
 - `releases/latest/download/versao.json` é o único endereço consultado.

@@ -45,7 +45,10 @@ if (!force && fs.existsSync(privFile)) {
   }
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
-  fs.writeFileSync(privFile, privateKeyPem, { mode: 0o600 });
+  // wx + rename: nunca escrever através de symlink plantado no destino.
+  const tmpPriv = privFile + '.tmp-' + crypto.randomBytes(6).toString('hex');
+  fs.writeFileSync(tmpPriv, privateKeyPem, { mode: 0o600, flag: 'wx' });
+  fs.renameSync(tmpPriv, privFile);
   restrictAcl(privFile, false);
   console.log('Chave privada criada:', privFile);
 }

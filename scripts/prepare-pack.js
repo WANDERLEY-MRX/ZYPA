@@ -60,13 +60,25 @@ function slimPackageJson(pkg) {
   };
 }
 
+const PACK_MARKER = '.zypa-pack-staging';
+
 async function preparePack(destDir) {
   const dest = path.resolve(destDir || path.join(ROOT, '.pack'));
   if (dest === ROOT || dest === path.parse(dest).root) {
     throw new Error('destino de staging inválido');
   }
+  // 🔒 Nunca apagar recursivamente pasta alheia (blindagem 2026-12-17):
+  // só limpa o .pack do repo, pasta vazia ou staging anterior nosso
+  // (com marcador). Destino com conteúdo estranho é recusado intacto.
+  if (dest !== path.join(ROOT, '.pack') && fs.existsSync(dest)) {
+    const entries = fs.readdirSync(dest);
+    if (entries.length > 0 && !entries.includes(PACK_MARKER)) {
+      throw new Error('destino de staging com conteúdo estranho, recusado: ' + dest);
+    }
+  }
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, PACK_MARKER), 'staging do ZYPA (prepare-pack)\n');
 
   const stats = [];
   async function putJs(rel) {
@@ -102,11 +114,15 @@ async function preparePack(destDir) {
   putCopy(path.join('src', 'index.html'), stripHtmlComments);
   putCopy(path.join('src', 'styles.css'), stripCssComments);
   putCopy(path.join('src', 'fonts', 'fonts.css'), stripCssComments);
+  // Allowlist de extensões: arquivo esquecido/plantado não entra no
+  // instalador público (blindagem 2026-12-17).
   for (const name of fs.readdirSync(path.join(ROOT, 'src', 'fonts'))) {
     if (name === 'fonts.css') continue;
+    if (!/\.(woff2|txt)$/i.test(name)) continue;
     putCopy(path.join('src', 'fonts', name));
   }
   for (const name of fs.readdirSync(path.join(ROOT, 'assets'))) {
+    if (!/\.(ico|svg|png|webp)$/i.test(name)) continue;
     putCopy(path.join('assets', name));
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -127,4 +143,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { preparePack, minifyJs, stripHtmlComments, stripCssComments, slimPackageJson };
+module.exports = { preparePack, minifyJs, stripHtmlComments, stripCssComments, slimPackageJson, PACK_MARKER };

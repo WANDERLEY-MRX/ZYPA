@@ -3,6 +3,12 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.8 — Troca de tema com círculo
+
+- **Claro e escuro com animação nova.** Ao trocar o tema, o tema novo nasce no botão e um círculo expande até cobrir a janela inteira, em 400ms. Preto puro e branco puro continuam, sem cor no meio do caminho. Quem usa redução de movimento no Windows continua com a troca instantânea.
+- **Blindagem da rodada.** Release só sai de commit da main e assina com código da main; temporários de instalação não aceitam link plantado; colar texto gigante não trava mais o app; conferência de licença em rajada não enfileira sem limite; pacote verificado arquivo por arquivo, sem extra escondido.
+- Inclui tudo da 1.8.7 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.7 — Ativação por dois caminhos e Colar que explica
 
 - **Ativar tenta por dois caminhos.** Se o caminho principal for barrado no seu PC — proxy, antivírus ou firewall costumam fazer isso — o ZYPA tenta pelo segundo caminho antes de desistir. A conexão continua segura e conferida nos dois.

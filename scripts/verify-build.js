@@ -83,6 +83,26 @@ async function main() {
     for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('.js'))) {
       check(has(new RegExp('^/lib/' + name.replace('.', '\\.') + '$')), 'lib/' + name + ' dentro do asar');
     }
+    // 🔒 Allowlist exata (blindagem 2026-12-17): qualquer arquivo fora
+    // do conjunto esperado reprova — esquecido/plantado não passa.
+    const expected = new Set([
+      '/main.js', '/preload.js', '/package.json',
+      '/src/index.html', '/src/styles.css', '/src/renderer.js',
+      '/src/batch-links.js', '/src/theme-transition.js',
+      '/src/privacy-scroll.js', '/src/fonts/fonts.css'
+    ]);
+    for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('.js'))) {
+      expected.add('/lib/' + name);
+    }
+    for (const name of fs.readdirSync(path.join(ROOT, 'src', 'fonts'))) {
+      if (/\.(woff2|txt)$/i.test(name)) expected.add('/src/fonts/' + name);
+    }
+    for (const name of fs.readdirSync(path.join(ROOT, 'assets'))) {
+      if (/\.(ico|svg|png|webp)$/i.test(name)) expected.add('/assets/' + name);
+    }
+    const extras = entries.filter((e) => !e.endsWith('/') && !expected.has(e));
+    check(extras.length === 0,
+      'asar sem arquivo extra' + (extras.length ? ': ' + extras.join(', ') : ''));
     check(!has(/^\/node_modules\//), 'sem node_modules no asar');
     check(!has(/^\/bin\//), 'binários fora do asar');
     check(!has(/^\/scripts\//), 'scripts de build fora do asar');

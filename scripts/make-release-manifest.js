@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const OWNER_REPO = 'WANDERLEY-MRX/ZYPA';
 // Validade assinada: manifesto velho não pode ser replayado depois.
-// 365 dias (era 180): um ano sem release nova não pode matar o canal de
+// 300 dias: um ano sem release nova não pode matar o canal de
 // update. O assinador recusa manifesto sem expiresAt ou com validade absurda.
 const MANIFEST_TTL_MS = 300 * 24 * 60 * 60 * 1000;
 
