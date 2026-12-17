@@ -2,16 +2,41 @@ name: android-release
 
 # Publica a release Android (tag android-vX.Y.Z) com APK + código-fonte.
 # O upload manual de ~100 MB pela interface falhou; este workflow baixa os
-# arquivos, confere o SHA-256 e cria a release com o token do repositório.
+# arquivos das URLs temporárias, confere o SHA-256 de cada um e cria a
+# release com o token do repositório. Versão, nomes, hashes, título e
+# notas vêm dos inputs — nada de versão fixa neste arquivo.
+# --latest=false sempre: a release "Latest" do repositório é a do Windows.
 on:
   workflow_dispatch:
     inputs:
+      versao:
+        description: "Versão Android, só X.Y.Z (ex.: 1.0.4). A tag vira android-vX.Y.Z"
+        required: true
+        type: string
       apk_url:
-        description: URL temporária do APK
+        description: URL temporária do APK (ZYPA-Android-X.Y.Z.apk)
         required: true
+        type: string
       source_url:
-        description: URL temporária do zip do código-fonte
+        description: URL temporária do zip do código-fonte (ZYPA-Android-X.Y.Z-codigo-fonte.zip)
         required: true
+        type: string
+      sha256_apk:
+        description: SHA-256 esperado do APK (64 hex minúsculos)
+        required: true
+        type: string
+      sha256_source:
+        description: SHA-256 esperado do zip do código-fonte (64 hex minúsculos)
+        required: true
+        type: string
+      titulo:
+        description: "Título da release (ex.: ZYPA Android 1.0.4 — Correções que seguram o app de pé)"
+        required: true
+        type: string
+      notas:
+        description: Notas da release em Markdown (o que mudou, como instalar, SHA-256, código-fonte GPL)
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -20,74 +45,51 @@ jobs:
   publicar:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar e conferir os arquivos
+      - name: Validar inputs, baixar e conferir os arquivos
         env:
+          VERSAO: ${{ inputs.versao }}
           APK_URL: ${{ inputs.apk_url }}
           SOURCE_URL: ${{ inputs.source_url }}
+          SHA256_APK: ${{ inputs.sha256_apk }}
+          SHA256_SOURCE: ${{ inputs.sha256_source }}
         run: |
-          curl -fL "$APK_URL" -o ZYPA-Android-1.0.3.apk
-          curl -fL "$SOURCE_URL" -o ZYPA-Android-1.0.3-codigo-fonte.zip
-          echo "8ed455b7bc232c90dba3e662b66b9924d6eac58510239fe256e132f55c364508  ZYPA-Android-1.0.3.apk" | sha256sum -c -
-          echo "8d06fb4461528af73f7fd920d1c5f470372edcf39011652d2bde4dff446fc444  ZYPA-Android-1.0.3-codigo-fonte.zip" | sha256sum -c -
+          set -eu
+          # Versão só X.Y.Z: é ela que monta tag e nomes de arquivo.
+          case "$VERSAO" in
+            *[!0-9.]*|.*|*.|*..*) echo "versao invalida: $VERSAO" >&2; exit 1 ;;
+          esac
+          [ "$(printf '%s' "$VERSAO" | awk -F. '{print NF}')" = "3" ] || { echo "versao invalida: $VERSAO" >&2; exit 1; }
+          for sha in "$SHA256_APK" "$SHA256_SOURCE"; do
+            case "$sha" in
+              *[!0-9a-f]*) echo "sha256 invalido (so hex minusculo)" >&2; exit 1 ;;
+            esac
+            [ "${#sha}" = "64" ] || { echo "sha256 invalido (64 caracteres)" >&2; exit 1; }
+          done
+          case "$APK_URL" in https://*) ;; *) echo "apk_url precisa ser https" >&2; exit 1 ;; esac
+          case "$SOURCE_URL" in https://*) ;; *) echo "source_url precisa ser https" >&2; exit 1 ;; esac
+          curl -fL --proto '=https' --proto-redir '=https' "$APK_URL" -o "ZYPA-Android-$VERSAO.apk"
+          curl -fL --proto '=https' --proto-redir '=https' "$SOURCE_URL" -o "ZYPA-Android-$VERSAO-codigo-fonte.zip"
+          echo "$SHA256_APK  ZYPA-Android-$VERSAO.apk" | sha256sum -c -
+          echo "$SHA256_SOURCE  ZYPA-Android-$VERSAO-codigo-fonte.zip" | sha256sum -c -
           ls -la
 
       - name: Notas da release
+        env:
+          NOTAS: ${{ inputs.notas }}
         run: |
-          cat > notas.md <<'EOF'
-          Primeira release Android no mesmo repositório do ZYPA para Windows.
-          A partir desta versão, quando sair versão nova do Android aqui no GitHub,
-          ela aparece no início do app, com o que mudou e botão direto pra baixar —
-          igual ao computador. Atualizar não precisa de licença.
+          printf '%s\n' "$NOTAS" > notas.md
+          wc -c notas.md
 
-          ## O que mudou
-
-          - **Atualização coerente com o PC:** o app verifica as releases deste
-            repositório (tags `android-vX.Y.Z`), mostra o aviso já no início e
-            baixa o APK direto da release. Release do Windows não aparece no
-            celular.
-          - Inclui tudo da 1.0.2: motor que prepara de verdade no aparelho, erro
-            com a causa real e diagnóstico copiável, visual direto e leve.
-          - Instala em celular 64 bits e 32 bits (como o Galaxy J4 Plus),
-            Android 8 ou mais novo. Preto e branco puros, nos dois temas, com
-            troca de tema em círculo.
-          - A mesma chave vale pra 1 PC + 1 celular. Baixa do YouTube em MP4
-            (Máxima, 1080p, 720p, 480p, 360p) ou MP3 (64 a 320 kbps), salvo em
-            Downloads/ZYPA.
-
-          ## Como instalar
-
-          1. Baixe o arquivo `ZYPA-Android-1.0.3.apk` desta release no celular.
-          2. Toque no arquivo baixado. Na primeira vez, o Android pede pra
-             permitir instalar de fonte desconhecida: toque em Configurações e
-             permita para o navegador ou gerenciador de arquivos que você usou,
-             depois volte e toque em Instalar.
-          3. Abra o ZYPA, aceite a privacidade, cole sua chave e baixe.
-             Na primeira abertura o motor de download se prepara — leva um pouco.
-
-          Se o Android avisar que o app é de fora da Play Store, é esperado: o
-          ZYPA Android é distribuído direto por aqui.
-
-          ## Conferência do arquivo
-
-          - Arquivo: `ZYPA-Android-1.0.3.apk` (100.215.315 bytes)
-          - SHA-256: `8ed455b7bc232c90dba3e662b66b9924d6eac58510239fe256e132f55c364508`
-          - Pacote `com.wanderley.zypa`, versão 1.0.3 (versionCode 4), Android 8+
-
-          ## Código-fonte
-
-          O ZYPA Android é software livre (GNU GPL-3.0, por usar o motor
-          youtubedl-android). O código-fonte correspondente desta versão está no
-          arquivo `ZYPA-Android-1.0.3-codigo-fonte.zip` anexado nesta release.
-          EOF
-
-      - name: Criar a release android-v1.0.3
+      - name: Criar a release android-vX.Y.Z
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao }}
+          TITULO: ${{ inputs.titulo }}
         run: |
-          gh release create android-v1.0.3 \
+          gh release create "android-v$VERSAO" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "ZYPA Android 1.0.3 — Atualização aparece aqui também" \
+            --title "$TITULO" \
             --notes-file notas.md \
             --latest=false \
-            ZYPA-Android-1.0.3.apk \
-            ZYPA-Android-1.0.3-codigo-fonte.zip
+            "ZYPA-Android-$VERSAO.apk" \
+            "ZYPA-Android-$VERSAO-codigo-fonte.zip"
