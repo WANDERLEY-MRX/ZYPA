@@ -142,9 +142,9 @@ O manifesto é assinado e o instalador é conferido por SHA-256. Veja
 ## Ativação por chave
 
 O ZYPA é ativado com uma chave (`ZYPA-XXXXX-XXXXX-XXXXX-XXXXX`), recebida
-na compra. **Cada chave vale para um computador só**: a primeira ativação
-amarra a chave àquele PC e outro PC com a mesma chave é recusado pelo
-servidor de licenças. Planos: semana R$ 7,90, mês R$ 14,90, ano
+na compra. **A mesma chave vale para 1 PC e 1 celular**: a primeira
+ativação em cada um amarra a chave àquele aparelho, e um segundo PC ou
+um segundo celular com a mesma chave é recusado pelo servidor de licenças. Planos: semana R$ 7,90, mês R$ 14,90, ano
 R$ 24,90 e vitalício R$ 37,00 — compra pelo WhatsApp ou pela DM do
 Instagram @wanderley.hq.
 

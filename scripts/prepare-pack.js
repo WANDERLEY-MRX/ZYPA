@@ -5,8 +5,8 @@
 //
 // Limite honesto: minificação dificulta leitura casual do asar, não
 // impede inspeção de quem tem o PC (Electron sempre pode ser aberto).
-// A defesa real da licença é o servidor: token assinado, 1 PC por
-// chave e bloqueio online. Nenhum segredo mora no app (só chaves
+// A defesa real da licença é o servidor: token assinado, 1 PC +
+// 1 celular por chave e bloqueio online. Nenhum segredo mora no app (só chaves
 // públicas), então não há string secreta para proteger aqui.
 //
 // Uso: node scripts/prepare-pack.js [pasta-destino]  (padrão: .pack)

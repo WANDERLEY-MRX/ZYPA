@@ -240,7 +240,7 @@ function persistSettings() {
   return settings;
 }
 
-// ---------- licença (ativação: 1 chave = 1 PC) ----------
+// ---------- licença (ativação: mesma chave, 1 PC + 1 celular) ----------
 // O token fica criptografado com safeStorage (DPAPI no Windows) em
 // userData/license.json; a chave nunca é guardada. A trava de verdade
 // fica aqui no processo principal (assertLicensed nas operações de

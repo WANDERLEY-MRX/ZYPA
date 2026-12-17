@@ -3,7 +3,7 @@
 // Frente Q: ativação por licença. O "painel falso" abaixo reproduz o
 // contrato real de ~/workspace/zypa-licencas (mesmos endpoints, mesmo
 // formato de token Ed25519 corpo.assinatura, mesmo hash de fingerprint,
-// 1 licença = 1 PC, token de 3 dias) para provar o lado do app sem
+// mesma chave 1 PC + 1 celular, token de 3 dias) para provar o lado do app sem
 // depender do painel no ar. Um teste roda contra HTTP de verdade.
 
 const test = require('node:test');

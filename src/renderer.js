@@ -559,7 +559,7 @@ $('btnPaste').onclick = async () => {
 };
 $('btnClear').onclick = () => { $('url').value = ''; invalidatePreview(); updateUrlHint(); $('url').focus(); };
 
-// ---------- LICENÇA (ativação: 1 chave = 1 computador) ----------
+// ---------- LICENÇA (ativação: mesma chave, 1 PC + 1 celular) ----------
 // A trava de verdade fica no processo principal; aqui é a tela e as
 // mensagens. Status nunca traz chave nem token — só plano e prazos.
 function fmtLicenseDate(iso) {
@@ -607,7 +607,7 @@ function showLicenseGate(st, opts = {}) {
     ? 'Renova e cola a chave nova aqui. Semana <strong>R$ 7,90</strong> · Mês <strong>R$ 14,90</strong> · Ano <strong>R$ 24,90</strong> · Vitalício <strong>R$ 37,00</strong> — no WhatsApp ou na DM <strong>@wanderley.hq</strong>.'
     : blocked
       ? 'Fala com quem te vendeu o ZYPA, no WhatsApp ou na DM <strong>@wanderley.hq</strong>. Atualizar o app continua liberado.'
-      : 'Cole a chave da compra. Ela vale para <strong>este PC</strong> — e sem internet por até 3 dias.';
+      : 'Cole a chave da compra. A mesma chave vale para <strong>1 PC e 1 celular</strong>. Neste PC, funciona sem internet por até 3 dias.';
   const current = $('licenseCurrent');
   if (cur && cur.active) {
     current.textContent = '✓ ' + licenseSummary(cur) +

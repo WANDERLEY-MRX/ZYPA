@@ -28,7 +28,8 @@ test('s: política declara coleta real, finalidade, base legal, retenção, dire
   for (const trecho of [
     'hash', 'identificador do Windows', 'nunca sai daqui',
     'IP', 'só como hash',
-    '1 chave em 1 PC',
+    'mesma chave em 1 PC e 1 celular',
+    'segundo PC ou um segundo celular',
     'art. 7º, V', 'art. 7º, IX',
     'histórico de downloads', 'Sem conta, sem rastreamento',
     'criptografada pelo Windows', 'chave não fica guardada',
@@ -59,4 +60,27 @@ test('s: o código coleta só o que a política diz', () => {
   // Chave de licença não é persistida: só token criptografado + prefixo.
   assert.match(license, /keyPrefix/);
   assert.doesNotMatch(license, /stored = \{[^}]*\bkey:/);
+});
+
+test('s: regra da chave é a mesma em todo texto (1 PC + 1 celular)', () => {
+  // Regressão 2026-12-17: ativação, privacidade e comentários diziam
+  // "1 chave = 1 PC", mas o painel sempre aceitou 1 PC + 1 celular com
+  // a mesma chave. Texto que volta a dizer só PC reprova aqui.
+  const readme = read('README.md');
+  const privacy = require('../src/privacy-scroll.js');
+  for (const src of [html, renderer, license, main, readme]) {
+    assert.doesNotMatch(src, /1 chave = 1 (PC|computador)/);
+    assert.doesNotMatch(src, /1 licen[çc]a = 1 PC/);
+    assert.doesNotMatch(src, /vale para um computador só/);
+    assert.doesNotMatch(src, /vale pra um só/);
+  }
+  assert.match(html, /mesma chave vale para <strong>1 PC e 1 celular<\/strong>/);
+  assert.match(renderer, /mesma chave vale para <strong>1 PC e 1 celular<\/strong>/);
+  assert.match(license, /Cada chave vale pra 1 PC e 1 celular/);
+  assert.match(readme, /mesma chave vale para 1 PC e 1 celular/);
+  // Política mudou de texto: versão nova obriga aceite novo, e a data
+  // mostrada na tela bate com a versão guardada.
+  assert.equal(privacy.PRIVACY_VERSION, '2026-12-17.1');
+  assert.equal(privacy.needsAcceptance('2026-12-13.2'), true);
+  assert.match(html, /Versão de 17\/12\/2026/);
 });

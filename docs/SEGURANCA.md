@@ -5,7 +5,7 @@ O ZYPA é um app local sem telemetria. Desde a 1.8.0 ele ativa com chave
 de licença: o único backend é o painel de licenças (ativar/validar), que
 recebe a chave, um código embaralhado do PC e o rótulo do aparelho — nunca
 links, fila ou arquivos. A trava de licença é defendida no servidor
-(token Ed25519, 1 PC por chave, bloqueio online); o app local não guarda
+(token Ed25519, 1 PC + 1 celular por chave, bloqueio online); o app local não guarda
 a chave, só a sessão assinada e criptografada pelo Windows.
 
 ## Limites de confiança
@@ -107,7 +107,7 @@ a chave, só a sessão assinada e criptografada pelo Windows.
   staging `.pack/`): sem comentários, sem source map, `package.json` enxuto.
   Isso dificulta a leitura casual do asar, não impede inspeção de quem tem o
   PC — app local sempre pode ser aberto. A defesa real da licença é o
-  servidor (token assinado, 1 PC por chave, bloqueio online); nenhum segredo
+  servidor (token assinado, 1 PC + 1 celular por chave, bloqueio online); nenhum segredo
   mora no app, só chaves públicas.
 - Instalador por usuário (`perMachine: false`, `allowElevation: false`).
 

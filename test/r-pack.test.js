@@ -2,7 +2,7 @@
 // O staging .pack é o que entra no app.asar: JS sem comentários e sem
 // source map, package.json enxuto, fonte do repo intacta.
 // Limite honesto: quem tem o PC pode inspecionar o Electron; a defesa
-// real da licença é o servidor (token assinado, 1 PC, bloqueio online).
+// real da licença é o servidor (token assinado, 1 PC + 1 celular, bloqueio online).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');

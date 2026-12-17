@@ -90,7 +90,7 @@ test('licença: sem identidade do PC, falha fechado (nunca fingerprint constante
   const fs = require('fs');
   const path = require('path');
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  // Fingerprint igual em todo PC quebraria o 1 chave = 1 PC.
+  // Fingerprint igual em todo PC quebraria o lugar do PC (1 PC + 1 celular por chave).
   assert.doesNotMatch(main, /sem-identidade/);
   assert.match(main, /LICENSE_DEVICE/);
   // reg.exe só pelo caminho absoluto do System32, nunca pelo PATH.

@@ -4,7 +4,7 @@
 // Mecanismo puro: o renderer usa, o teste prova. Margem pequena para
 // não exigir o último pixel; conteúdo que já cabe inteiro libera.
 (function (global) {
-  var PRIVACY_VERSION = '2026-12-13.2';
+  var PRIVACY_VERSION = '2026-12-17.1';
   var BOTTOM_MARGIN_PX = 24;
 
   function isScrolledToBottom(el, marginPx) {

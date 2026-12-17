@@ -3,6 +3,12 @@
 Cada versão, em português claro: o que você ganha ao atualizar.
 Quem já tem o ZYPA instalado atualiza pelo próprio app, sem baixar nada na mão.
 
+## 1.8.9 — A chave vale para o PC e o celular
+
+- **Texto da ativação corrigido.** A tela dizia que a chave valia só para este PC. Não era verdade: a mesma chave sempre valeu para 1 PC e 1 celular. Agora a tela de ativação, o aviso de chave em outro PC e a política de privacidade dizem a regra certa. Um segundo PC ou um segundo celular com a mesma chave continua recusado.
+- **Privacidade com aceite novo.** Como o texto da política mudou, o app pede pra ler e aceitar de novo na primeira abertura. O que o app coleta não mudou.
+- Inclui tudo da 1.8.8 abaixo, e quem já tem o ZYPA atualiza pelo próprio app.
+
 ## 1.8.8 — Troca de tema com círculo
 
 - **Claro e escuro com animação nova.** Ao trocar o tema, o tema novo nasce no botão e um círculo expande até cobrir a janela inteira, em 400ms. Preto puro e branco puro continuam, sem cor no meio do caminho. Quem usa redução de movimento no Windows continua com a troca instantânea.
