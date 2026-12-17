@@ -1,0 +1,93 @@
+name: android-release
+
+# Publica a release Android (tag android-vX.Y.Z) com APK + código-fonte.
+# O upload manual de ~100 MB pela interface falhou; este workflow baixa os
+# arquivos, confere o SHA-256 e cria a release com o token do repositório.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: URL temporária do APK
+        required: true
+      source_url:
+        description: URL temporária do zip do código-fonte
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar e conferir os arquivos
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: |
+          curl -fL "$APK_URL" -o ZYPA-Android-1.0.3.apk
+          curl -fL "$SOURCE_URL" -o ZYPA-Android-1.0.3-codigo-fonte.zip
+          echo "8ed455b7bc232c90dba3e662b66b9924d6eac58510239fe256e132f55c364508  ZYPA-Android-1.0.3.apk" | sha256sum -c -
+          echo "8d06fb4461528af73f7fd920d1c5f470372edcf39011652d2bde4dff446fc444  ZYPA-Android-1.0.3-codigo-fonte.zip" | sha256sum -c -
+          ls -la
+
+      - name: Notas da release
+        run: |
+          cat > notas.md <<'EOF'
+          Primeira release Android no mesmo repositório do ZYPA para Windows.
+          A partir desta versão, quando sair versão nova do Android aqui no GitHub,
+          ela aparece no início do app, com o que mudou e botão direto pra baixar —
+          igual ao computador. Atualizar não precisa de licença.
+
+          ## O que mudou
+
+          - **Atualização coerente com o PC:** o app verifica as releases deste
+            repositório (tags `android-vX.Y.Z`), mostra o aviso já no início e
+            baixa o APK direto da release. Release do Windows não aparece no
+            celular.
+          - Inclui tudo da 1.0.2: motor que prepara de verdade no aparelho, erro
+            com a causa real e diagnóstico copiável, visual direto e leve.
+          - Instala em celular 64 bits e 32 bits (como o Galaxy J4 Plus),
+            Android 8 ou mais novo. Preto e branco puros, nos dois temas, com
+            troca de tema em círculo.
+          - A mesma chave vale pra 1 PC + 1 celular. Baixa do YouTube em MP4
+            (Máxima, 1080p, 720p, 480p, 360p) ou MP3 (64 a 320 kbps), salvo em
+            Downloads/ZYPA.
+
+          ## Como instalar
+
+          1. Baixe o arquivo `ZYPA-Android-1.0.3.apk` desta release no celular.
+          2. Toque no arquivo baixado. Na primeira vez, o Android pede pra
+             permitir instalar de fonte desconhecida: toque em Configurações e
+             permita para o navegador ou gerenciador de arquivos que você usou,
+             depois volte e toque em Instalar.
+          3. Abra o ZYPA, aceite a privacidade, cole sua chave e baixe.
+             Na primeira abertura o motor de download se prepara — leva um pouco.
+
+          Se o Android avisar que o app é de fora da Play Store, é esperado: o
+          ZYPA Android é distribuído direto por aqui.
+
+          ## Conferência do arquivo
+
+          - Arquivo: `ZYPA-Android-1.0.3.apk` (100.215.315 bytes)
+          - SHA-256: `8ed455b7bc232c90dba3e662b66b9924d6eac58510239fe256e132f55c364508`
+          - Pacote `com.wanderley.zypa`, versão 1.0.3 (versionCode 4), Android 8+
+
+          ## Código-fonte
+
+          O ZYPA Android é software livre (GNU GPL-3.0, por usar o motor
+          youtubedl-android). O código-fonte correspondente desta versão está no
+          arquivo `ZYPA-Android-1.0.3-codigo-fonte.zip` anexado nesta release.
+          EOF
+
+      - name: Criar a release android-v1.0.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create android-v1.0.3 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ZYPA Android 1.0.3 — Atualização aparece aqui também" \
+            --notes-file notas.md \
+            --latest=false \
+            ZYPA-Android-1.0.3.apk \
+            ZYPA-Android-1.0.3-codigo-fonte.zip
