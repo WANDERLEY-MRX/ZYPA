@@ -124,5 +124,8 @@
   },
   "zypa": {
     "updateUrl": "https://github.com/WANDERLEY-MRX/ZYPA/releases/latest/download/versao.json"
+  },
+  "overrides": {
+    "tar": "^8.1.9"
   }
 }
