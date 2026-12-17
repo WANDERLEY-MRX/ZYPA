@@ -35,5 +35,10 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Auditoria de dependências (SCA)
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
+
       - name: Testes
         run: npm test
